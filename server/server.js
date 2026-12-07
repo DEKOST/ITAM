@@ -79,6 +79,16 @@ setInterval(() => {
 }, 6 * 60 * 60 * 1000);
 
 // Публичные роуты (без авторизации)
+app.get('/api/health', (req, res) => {
+  const activeCert = db.prepare('SELECT * FROM ssl_certificates WHERE is_active = 1').get();
+  res.json({
+    status: 'ok',
+    https: !!activeCert,
+    domain: activeCert ? activeCert.domain : null,
+    timestamp: new Date().toISOString()
+  });
+});
+
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/import', authMiddleware, require('./routes/import'));
 
@@ -133,17 +143,6 @@ app.get('/api/stats', authMiddleware, (req, res) => {
     byStatus,
     byType,
     recentEquipment
-  });
-});
-
-// Проверка статуса сервера (публичный)
-app.get('/api/health', (req, res) => {
-  const activeCert = db.prepare('SELECT * FROM ssl_certificates WHERE is_active = 1').get();
-  res.json({ 
-    status: 'ok', 
-    https: !!activeCert,
-    domain: activeCert ? activeCert.domain : null,
-    timestamp: new Date().toISOString()
   });
 });
 

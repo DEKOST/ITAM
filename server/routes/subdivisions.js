@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
+const { adminMiddleware } = require('../middleware/auth');
+
 const { writeLimiter } = require('../middleware/rateLimit');
 const { subdivisionSchema, validate } = require('../middleware/validation');
 
@@ -26,7 +28,7 @@ router.get('/:id', (req, res) => {
   res.json(item);
 });
 
-router.post('/', writeLimiter, validate(subdivisionSchema), (req, res) => {
+router.post('/', adminMiddleware, writeLimiter, validate(subdivisionSchema), (req, res) => {
   const { name, description, parent_id } = req.body;
   const id = uuidv4();
   db.prepare('INSERT INTO subdivisions (id, name, description, parent_id) VALUES (?, ?, ?, ?)').run(id, name, description || '', parent_id || null);
@@ -34,7 +36,7 @@ router.post('/', writeLimiter, validate(subdivisionSchema), (req, res) => {
   res.status(201).json(item);
 });
 
-router.put('/:id', writeLimiter, validate(subdivisionSchema), (req, res) => {
+router.put('/:id', adminMiddleware, writeLimiter, validate(subdivisionSchema), (req, res) => {
   const { name, description, parent_id } = req.body;
   const existing = db.prepare('SELECT * FROM subdivisions WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Подразделение не найдено' });
@@ -54,7 +56,7 @@ router.put('/:id', writeLimiter, validate(subdivisionSchema), (req, res) => {
   res.json(item);
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', adminMiddleware, (req, res) => {
   const existing = db.prepare('SELECT * FROM subdivisions WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Подразделение не найдено' });
   

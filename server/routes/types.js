@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
+const { adminMiddleware } = require('../middleware/auth');
+
 const { writeLimiter } = require('../middleware/rateLimit');
 const { equipmentTypeSchema, validate } = require('../middleware/validation');
 
@@ -27,7 +29,7 @@ router.get('/:id', (req, res) => {
   res.json(item);
 });
 
-router.post('/', writeLimiter, validate(equipmentTypeSchema), (req, res) => {
+router.post('/', adminMiddleware, writeLimiter, validate(equipmentTypeSchema), (req, res) => {
   const { name, category_id, has_specs } = req.body;
   const id = uuidv4();
   db.prepare('INSERT INTO equipment_types (id, name, category_id, has_specs) VALUES (?, ?, ?, ?)').run(id, name, category_id, has_specs ? 1 : 0);
@@ -40,7 +42,7 @@ router.post('/', writeLimiter, validate(equipmentTypeSchema), (req, res) => {
   res.status(201).json(item);
 });
 
-router.put('/:id', writeLimiter, validate(equipmentTypeSchema), (req, res) => {
+router.put('/:id', adminMiddleware, writeLimiter, validate(equipmentTypeSchema), (req, res) => {
   const { name, category_id, has_specs } = req.body;
   const existing = db.prepare('SELECT * FROM equipment_types WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Тип не найден' });
@@ -55,7 +57,7 @@ router.put('/:id', writeLimiter, validate(equipmentTypeSchema), (req, res) => {
   res.json(item);
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', adminMiddleware, (req, res) => {
   const existing = db.prepare('SELECT * FROM equipment_types WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Тип не найден' });
   

@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
+const { adminMiddleware } = require('../middleware/auth');
+
 
 // Получить все типы обслуживания
 router.get('/', (req, res) => {
@@ -57,7 +59,7 @@ router.get('/:id', (req, res) => {
 });
 
 // Создать тип обслуживания
-router.post('/', (req, res) => {
+router.post('/', adminMiddleware, (req, res) => {
   try {
     const { name, description, category_ids, interval_days, interval_months, interval_years } = req.body;
     
@@ -96,7 +98,7 @@ router.post('/', (req, res) => {
 });
 
 // Обновить тип обслуживания
-router.put('/:id', (req, res) => {
+router.put('/:id', adminMiddleware, (req, res) => {
   try {
     const { name, description, category_ids, interval_days, interval_months, interval_years } = req.body;
     
@@ -137,7 +139,7 @@ router.put('/:id', (req, res) => {
 });
 
 // Удалить тип обслуживания (деактивировать)
-router.delete('/:id', (req, res) => {
+router.delete('/:id', adminMiddleware, (req, res) => {
   try {
     db.prepare('UPDATE maintenance_types SET is_active = 0 WHERE id = ?').run(req.params.id);
     res.json({ success: true });

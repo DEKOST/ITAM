@@ -1,5 +1,7 @@
 const express = require('express');
 const router = express.Router();
+const { adminMiddleware } = require('../middleware/auth');
+
 const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
 
@@ -52,7 +54,7 @@ router.get('/equipment/:id/maintenance/last/:typeId', (req, res) => {
 });
 
 // Добавить новую запись обслуживания
-router.post('/equipment/:id/maintenance', (req, res) => {
+router.post('/equipment/:id/maintenance', adminMiddleware, (req, res) => {
   try {
     const { maintenance_type_id, date, description, notes } = req.body;
     

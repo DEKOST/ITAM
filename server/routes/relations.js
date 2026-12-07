@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { v4: uuidv4 } = require('uuid');
 const { db } = require('../db');
+const { adminMiddleware } = require('../middleware/auth');
+
 
 // Получить все доступные типы связей (должен быть ДО /:id/relations)
 router.get('/relation-types', (req, res) => {
@@ -63,7 +65,7 @@ router.get('/available-equipment', (req, res) => {
 });
 
 // Удалить ВСЕ связи (должен быть ПЕРЕД /:id)
-router.delete('/all', (req, res) => {
+router.delete('/all', adminMiddleware, (req, res) => {
   try {
     const count = db.prepare('SELECT COUNT(*) as count FROM equipment_relations').get();
     
@@ -86,7 +88,7 @@ router.delete('/all', (req, res) => {
 });
 
 // Создать связь между оборудованием
-router.post('/', (req, res) => {
+router.post('/', adminMiddleware, (req, res) => {
   try {
     const { parent_id, child_id, relation_type } = req.body;
 
@@ -153,7 +155,7 @@ router.post('/', (req, res) => {
 });
 
 // Удалить связь по ID связи
-router.delete('/:id', (req, res) => {
+router.delete('/:id', adminMiddleware, (req, res) => {
   try {
     const relationId = req.params.id;
 
@@ -171,7 +173,7 @@ router.delete('/:id', (req, res) => {
 });
 
 // Удалить связь между двумя устройствами
-router.delete('/between/:equipment1/:equipment2', (req, res) => {
+router.delete('/between/:equipment1/:equipment2', adminMiddleware, (req, res) => {
   try {
     const equipment1 = req.params.equipment1;
     const equipment2 = req.params.equipment2;
@@ -195,7 +197,7 @@ router.delete('/between/:equipment1/:equipment2', (req, res) => {
 });
 
 // Удалить все "битые" связи для оборудования
-router.delete('/:id/broken', (req, res) => {
+router.delete('/:id/broken', adminMiddleware, (req, res) => {
   try {
     const equipmentId = req.params.id;
 

@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
+const { adminMiddleware } = require('../middleware/auth');
+
 
 router.get('/', (req, res) => {
   const items = db.prepare(`
@@ -34,7 +36,7 @@ router.get('/:id', (req, res) => {
   res.json({ ...item, equipment });
 });
 
-router.post('/', (req, res) => {
+router.post('/', adminMiddleware, (req, res) => {
   const { name, building, floor, description } = req.body;
   const id = uuidv4();
   db.prepare('INSERT INTO rooms (id, name, building, floor, description) VALUES (?, ?, ?, ?, ?)').run(id, name, building || '', floor || 0, description || '');
@@ -42,7 +44,7 @@ router.post('/', (req, res) => {
   res.status(201).json(item);
 });
 
-router.put('/:id', (req, res) => {
+router.put('/:id', adminMiddleware, (req, res) => {
   const { name, building, floor, description } = req.body;
   const existing = db.prepare('SELECT * FROM rooms WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Помещение не найдено' });
@@ -58,7 +60,7 @@ router.put('/:id', (req, res) => {
   res.json(item);
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', adminMiddleware, (req, res) => {
   const existing = db.prepare('SELECT * FROM rooms WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Помещение не найдено' });
   

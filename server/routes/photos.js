@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const { db } = require('../db');
-const { authMiddleware } = require('../middleware/auth');
+const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 const { processImage } = require('../utils/imageProcessor');
 
 // Создаём папку для загрузки фотографий если её нет
@@ -137,7 +137,7 @@ function generateUniqueFilename(baseName, extension, directory) {
 }
 
 // Загрузить фотографию
-router.post('/equipment/:id/photos', upload.single('photo'), async (req, res) => {
+router.post('/equipment/:id/photos', adminMiddleware, upload.single('photo'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'Файл не был загружен' });
@@ -193,7 +193,7 @@ router.post('/equipment/:id/photos', upload.single('photo'), async (req, res) =>
 });
 
 // Установить фотографию как основную
-router.patch('/equipment/:id/photos/:photoId/primary', (req, res) => {
+router.patch('/equipment/:id/photos/:photoId/primary', adminMiddleware, (req, res) => {
   try {
     // Проверяем существование фотографии
     const photo = db.prepare('SELECT * FROM equipment_photos WHERE id = ? AND equipment_id = ?')
@@ -219,7 +219,7 @@ router.patch('/equipment/:id/photos/:photoId/primary', (req, res) => {
 });
 
 // Удалить фотографию
-router.delete('/equipment/:id/photos/:photoId', (req, res) => {
+router.delete('/equipment/:id/photos/:photoId', adminMiddleware, (req, res) => {
   try {
     const photo = db.prepare('SELECT * FROM equipment_photos WHERE id = ? AND equipment_id = ?')
       .get(req.params.photoId, req.params.id);

@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
+const { adminMiddleware } = require('../middleware/auth');
+
 
 // === КАТЕГОРИИ ===
 
@@ -16,7 +18,7 @@ router.get('/:id', (req, res) => {
   res.json(item);
 });
 
-router.post('/', (req, res) => {
+router.post('/', adminMiddleware, (req, res) => {
   const { name, description } = req.body;
   const id = uuidv4();
   db.prepare('INSERT INTO categories (id, name, description) VALUES (?, ?, ?)').run(id, name, description || '');
@@ -24,7 +26,7 @@ router.post('/', (req, res) => {
   res.status(201).json(item);
 });
 
-router.put('/:id', (req, res) => {
+router.put('/:id', adminMiddleware, (req, res) => {
   const { name, description } = req.body;
   const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Категория не найдена' });
@@ -34,7 +36,7 @@ router.put('/:id', (req, res) => {
   res.json(item);
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', adminMiddleware, (req, res) => {
   const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Категория не найдена' });
   

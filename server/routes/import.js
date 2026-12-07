@@ -4,7 +4,7 @@ const multer = require('multer');
 const XLSX = require('xlsx');
 const { v4: uuidv4 } = require('uuid');
 const { db } = require('../db');
-const { authMiddleware, adminMiddleware } = require('../middleware/auth');
+const { adminMiddleware } = require('../middleware/auth');
 
 // Настройка multer для загрузки Excel файлов
 const upload = multer({
@@ -26,7 +26,6 @@ const upload = multer({
 });
 
 // Все маршруты требуют авторизации и прав администратора
-router.use(authMiddleware);
 router.use(adminMiddleware);
 
 // Получить шаблон для импорта сотрудников

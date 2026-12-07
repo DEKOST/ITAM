@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { v4: uuidv4 } = require('uuid');
+const { adminMiddleware } = require('../middleware/auth');
+
 const { db } = require('../db');
 
 // Получить все типы аксессуаров
@@ -14,7 +16,7 @@ router.get('/types', (req, res) => {
 });
 
 // Создать тип аксессуара
-router.post('/types', (req, res) => {
+router.post('/types', adminMiddleware, (req, res) => {
   try {
     const { name, icon } = req.body;
 
@@ -34,7 +36,7 @@ router.post('/types', (req, res) => {
 });
 
 // Обновить тип аксессуара
-router.put('/types/:id', (req, res) => {
+router.put('/types/:id', adminMiddleware, (req, res) => {
   try {
     const { name, icon } = req.body;
     const { id } = req.params;
@@ -55,7 +57,7 @@ router.put('/types/:id', (req, res) => {
 });
 
 // Удалить тип аксессуара (деактивировать)
-router.delete('/types/:id', (req, res) => {
+router.delete('/types/:id', adminMiddleware, (req, res) => {
   try {
     const { id } = req.params;
 
@@ -97,7 +99,7 @@ router.get('/:equipmentId/accessories', (req, res) => {
 });
 
 // Добавить аксессуар к оборудованию
-router.post('/:equipmentId/accessories', (req, res) => {
+router.post('/:equipmentId/accessories', adminMiddleware, (req, res) => {
   try {
     const { equipmentId } = req.params;
     const { accessory_type_id, quantity, notes } = req.body;
@@ -168,7 +170,7 @@ router.post('/:equipmentId/accessories', (req, res) => {
 });
 
 // Удалить аксессуар из оборудования
-router.delete('/:equipmentId/accessories/:id', (req, res) => {
+router.delete('/:equipmentId/accessories/:id', adminMiddleware, (req, res) => {
   try {
     const { equipmentId, id } = req.params;
 

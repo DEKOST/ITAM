@@ -16,7 +16,7 @@ const HTTP_PORT = process.env.PORT || 3001;
 const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
 
 // Доверяем proxy (Apache/Nginx) для получения реальных IP клиентов
-app.set('trust proxy', true);
+app.set('trust proxy', process.env.TRUST_PROXY || 'loopback');
 
 // Middleware
 app.use(cors());
@@ -24,8 +24,6 @@ app.use(express.json({ limit: '10mb' }));
 app.use(apiLimiter); // Глобальный rate limiter
 
 // Импорт данных из Excel
-app.use('/api/import', require('./routes/import'));
-
 // Раздача статических файлов (загруженные фотографии) с кэшированием
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
   maxAge: '1h', // Кэшировать на 1 час (уменьшили для более быстрого обновления)
@@ -61,7 +59,7 @@ const cleanupExpiredSessions = () => {
 // Очистка старых логов авторизации (старше 90 дней)
 const cleanupOldAuthLogs = () => {
   try {
-    const result = db.prepare('DELETE FROM auth_logs WHERE created_at < datetime("now", "-90 days")').run();
+    const result = db.prepare("DELETE FROM auth_logs WHERE created_at < datetime('now', '-90 days')").run();
     if (result.changes > 0) {
       console.log(`🧹 Очищено старых записей журнала: ${result.changes}`);
     }
@@ -82,6 +80,7 @@ setInterval(() => {
 
 // Публичные роуты (без авторизации)
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/import', authMiddleware, require('./routes/import'));
 
 // Защищённые роуты (требуют авторизации)
 app.use('/api/equipment', authMiddleware, require('./routes/equipment'));

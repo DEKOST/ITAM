@@ -5,11 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
-const { authMiddleware, adminMiddleware } = require('../middleware/auth');
+const { adminMiddleware } = require('../middleware/auth');
 const https = require('https');
-
-// Все роуты требуют авторизации и прав админа
-router.use(authMiddleware, adminMiddleware);
 
 // Папка для сертификатов
 const CERTS_DIR = path.join(__dirname, '..', 'certs');
@@ -80,7 +77,7 @@ router.get('/', (req, res) => {
 });
 
 // Загрузить новый сертификат
-router.post('/', upload.fields([
+router.post('/', adminMiddleware, upload.fields([
   { name: 'cert', maxCount: 1 },
   { name: 'key', maxCount: 1 },
   { name: 'ca', maxCount: 1 }
@@ -128,7 +125,7 @@ router.post('/', upload.fields([
 });
 
 // Активировать сертификат
-router.post('/:id/activate', (req, res) => {
+router.post('/:id/activate', adminMiddleware, (req, res) => {
   const cert = db.prepare('SELECT * FROM ssl_certificates WHERE id = ?').get(req.params.id);
   if (!cert) return res.status(404).json({ error: 'Сертификат не найден' });
   
@@ -147,13 +144,13 @@ router.post('/:id/activate', (req, res) => {
 });
 
 // Деактивировать сертификат
-router.post('/:id/deactivate', (req, res) => {
+router.post('/:id/deactivate', adminMiddleware, (req, res) => {
   db.prepare('UPDATE ssl_certificates SET is_active = 0 WHERE id = ?').run(req.params.id);
   res.json({ success: true, message: 'Сертификат деактивирован. Перезапустите сервер для применения.' });
 });
 
 // Удалить сертификат
-router.delete('/:id', (req, res) => {
+router.delete('/:id', adminMiddleware, (req, res) => {
   const cert = db.prepare('SELECT * FROM ssl_certificates WHERE id = ?').get(req.params.id);
   if (!cert) return res.status(404).json({ error: 'Сертификат не найден' });
   
@@ -175,7 +172,7 @@ router.delete('/:id', (req, res) => {
 });
 
 // Сгенерировать самоподписанный сертификат
-router.post('/generate-self-signed', (req, res) => {
+router.post('/generate-self-signed', adminMiddleware, (req, res) => {
   const { domain, name, days } = req.body;
   
   if (!domain) {

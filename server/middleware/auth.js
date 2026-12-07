@@ -1,7 +1,11 @@
 const jwt = require('jsonwebtoken');
 const { db } = require('../db');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'itam-secret-key-change-in-production-' + Date.now();
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET must be configured in production');
+}
+
+const JWT_SECRET = process.env.JWT_SECRET || 'itam-secret-key-change-in-production';
 const JWT_EXPIRES_IN = '24h';
 
 // Middleware для проверки авторизации

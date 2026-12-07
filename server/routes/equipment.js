@@ -4,6 +4,7 @@ const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
 const { writeLimiter } = require('../middleware/rateLimit');
 const { equipmentSchema, equipmentUpdateSchema, changeStatusSchema, moveSchema, validate } = require('../middleware/validation');
+const { adminMiddleware } = require('../middleware/auth');
 
 // Получить всё оборудование с связями
 router.get('/', (req, res) => {
@@ -178,7 +179,7 @@ router.get('/qr/:code', (req, res) => {
 });
 
 // Создать оборудование
-router.post('/', writeLimiter, validate(equipmentSchema), (req, res) => {
+router.post('/', adminMiddleware, writeLimiter, validate(equipmentSchema), (req, res) => {
   const { name, serial_number, inventory_number, type_id, status, user_id, room_id, purchase_date, warranty_end, last_maintenance_date, next_maintenance_date, notes, cpu, ram, storage_type, storage_size } = req.body;
 
   // Проверка существования типа
@@ -198,7 +199,7 @@ router.post('/', writeLimiter, validate(equipmentSchema), (req, res) => {
 });
 
 // Обновить оборудование
-router.put('/:id', writeLimiter, validate(equipmentUpdateSchema), (req, res) => {
+router.put('/:id', adminMiddleware, writeLimiter, validate(equipmentUpdateSchema), (req, res) => {
   const existing = db.prepare('SELECT * FROM equipment WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Оборудование не найдено' });
 
@@ -276,7 +277,7 @@ router.put('/:id', writeLimiter, validate(equipmentUpdateSchema), (req, res) => 
 });
 
 // Изменить статус
-router.patch('/:id/status', writeLimiter, validate(changeStatusSchema), (req, res) => {
+router.patch('/:id/status', adminMiddleware, writeLimiter, validate(changeStatusSchema), (req, res) => {
   const { status, comment } = req.body;
   const existing = db.prepare('SELECT * FROM equipment WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Оборудование не найдено' });
@@ -291,7 +292,7 @@ router.patch('/:id/status', writeLimiter, validate(changeStatusSchema), (req, re
 });
 
 // Переместить оборудование
-router.patch('/:id/move', writeLimiter, validate(moveSchema), (req, res) => {
+router.patch('/:id/move', adminMiddleware, writeLimiter, validate(moveSchema), (req, res) => {
   const { user_id, room_id, comment } = req.body;
   const existing = db.prepare('SELECT * FROM equipment WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Оборудование не найдено' });
@@ -306,7 +307,7 @@ router.patch('/:id/move', writeLimiter, validate(moveSchema), (req, res) => {
 });
 
 // Изменить название оборудования
-router.patch('/:id/name', writeLimiter, (req, res) => {
+router.patch('/:id/name', adminMiddleware, writeLimiter, (req, res) => {
   const { name, comment } = req.body;
   
   if (!name || name.trim() === '') {
@@ -341,7 +342,7 @@ router.patch('/:id/name', writeLimiter, (req, res) => {
 });
 
 // Дублировать оборудование
-router.post('/:id/duplicate', writeLimiter, (req, res) => {
+router.post('/:id/duplicate', adminMiddleware, writeLimiter, (req, res) => {
   const existing = db.prepare('SELECT * FROM equipment WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Оборудование не найдено' });
 
@@ -378,7 +379,7 @@ router.post('/:id/duplicate', writeLimiter, (req, res) => {
 });
 
 // Удалить оборудование
-router.delete('/:id', writeLimiter, (req, res) => {
+router.delete('/:id', adminMiddleware, writeLimiter, (req, res) => {
   const existing = db.prepare('SELECT * FROM equipment WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Оборудование не найдено' });
 

@@ -1,16 +1,16 @@
 const jwt = require('jsonwebtoken');
 const { db } = require('../db');
 
-if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
-  throw new Error('JWT_SECRET must be configured in production');
+if (!process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET must be configured');
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'itam-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = '24h';
 
 // Middleware для проверки авторизации
 function authMiddleware(req, res, next) {
-  const authHeader = req.headers.authorization;
+  const authHeader = req.headers.authorization || (req.query.token ? `Bearer ${req.query.token}` : '');
   
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Требуется авторизация' });

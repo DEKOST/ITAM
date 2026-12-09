@@ -8,6 +8,17 @@ const { db } = require('../db');
 const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 const { processImage } = require('../utils/imageProcessor');
 
+router.get('/photo/:photoId', authMiddleware, (req, res, next) => {
+  const photo = db.prepare('SELECT file_path, thumbnail_path FROM equipment_photos WHERE id = ?').get(req.params.photoId);
+  if (!photo) return res.status(404).end();
+  const selectedPath = req.query.thumbnail === '1' ? photo.thumbnail_path : photo.file_path;
+  if (!selectedPath) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=3600');
+  res.sendFile(path.resolve(__dirname, '..', selectedPath), error => {
+    if (error) next(error);
+  });
+});
+
 // Создаём папку для загрузки фотографий если её нет
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'equipment');
 if (!fs.existsSync(UPLOAD_DIR)) {
@@ -51,7 +62,7 @@ router.use(authMiddleware);
 router.get('/photos/primary', (req, res) => {
   try {
     const photos = db.prepare(`
-      SELECT equipment_id, thumbnail_path, file_path
+      SELECT id, equipment_id
       FROM equipment_photos
       WHERE is_primary = 1
     `).all();
@@ -60,11 +71,11 @@ router.get('/photos/primary', (req, res) => {
     // Используем thumbnail_path если есть, иначе file_path
     const result = {};
     photos.forEach(photo => {
-      result[photo.equipment_id] = photo.thumbnail_path || photo.file_path;
+      result[photo.equipment_id] = `/api/photo/${photo.id}?thumbnail=1`;
     });
 
     // Добавляем заголовки кэширования
-    res.set('Cache-Control', 'public, max-age=3600'); // Кэшировать на 1 час
+      res.set('Cache-Control', 'private, max-age=3600'); // Кэшировать только в браузере авторизованного пользователя
     res.json(result);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -81,8 +92,8 @@ router.get('/equipment/:id/photos', (req, res) => {
     `).all(req.params.id);
 
     // Добавляем заголовки кэширования
-    res.set('Cache-Control', 'public, max-age=3600'); // Кэшировать на 1 час
-    res.json(photos);
+    res.set('Cache-Control', 'private, max-age=3600'); // Кэшировать только в браузере авторизованного пользователя
+    res.json(photos.map(photo => ({ ...photo, file_path: `/api/photo/${photo.id}`, thumbnail_path: `/api/photo/${photo.id}?thumbnail=1` })));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

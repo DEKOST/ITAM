@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../api';
 import { useData } from '../context/DataContext';
 
 interface ImportResult {
@@ -42,11 +43,7 @@ export default function Import() {
 
   const handleDownloadTemplate = async () => {
     try {
-      const response = await fetch(`/api/import/template/${importType}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const response = await apiFetch(`/import/template/${importType}`);
 
       if (!response.ok) {
         throw new Error('Ошибка скачивания шаблона');
@@ -80,7 +77,7 @@ export default function Import() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const response = await fetch(`/api/import/${importType}`, {
+      const response = await apiFetch(`/import/${importType}`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`

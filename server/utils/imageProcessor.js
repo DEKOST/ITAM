@@ -1,6 +1,7 @@
 const sharp = require('sharp');
 const path = require('path');
 const fs = require('fs');
+const { randomUUID } = require('crypto');
 
 // Транслитерация русского текста в латиницу
 function transliterate(text) {
@@ -105,7 +106,7 @@ async function processImage(originalPath, equipmentName, photoCount = 0) {
   const ext = path.extname(originalPath);
   
   // Создаем базовое имя файла на основе названия оборудования
-  const baseName = createFileName(equipmentName);
+  const baseName = `${createFileName(equipmentName).replace(/\.[^.]+$/, '')}_${randomUUID()}`;
   
   // Создаем имя файла с номером если это не первая фотография
   let newName;

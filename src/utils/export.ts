@@ -25,9 +25,9 @@ export function exportToCSV(data: any[], filename: string, headers?: Record<stri
         }
         
         if (typeof value === 'string') {
-          // Экранируем кавычки и добавляем кавычки если есть запятые
+          // Экранируем кавычки и разделители, включая локальный Excel delimiter.
           value = value.replace(/"/g, '""');
-          if (value.includes(',') || value.includes('\n') || value.includes('"')) {
+          if (value.includes(',') || value.includes(';') || value.includes('\n') || value.includes('"')) {
             value = `"${value}"`;
           }
         } else if (typeof value === 'boolean') {
@@ -70,7 +70,7 @@ export function exportToExcel(data: any[], filename: string, headers?: Record<st
   // Заголовки
   html += '<tr>';
   displayHeaders.forEach(header => {
-    html += `<th style="background-color: #f0f0f0; font-weight: bold; padding: 8px; border: 1px solid #ccc;">${header}</th>`;
+    html += `<th style="background-color: #f0f0f0; font-weight: bold; padding: 8px; border: 1px solid #ccc;">${escapeHtml(String(header))}</th>`;
   });
   html += '</tr>';
   
@@ -84,7 +84,7 @@ export function exportToExcel(data: any[], filename: string, headers?: Record<st
       } else if (typeof value === 'boolean') {
         value = value ? 'Да' : 'Нет';
       }
-      html += `<td style="padding: 8px; border: 1px solid #ccc;">${value}</td>`;
+      html += `<td style="padding: 8px; border: 1px solid #ccc;">${escapeHtml(String(value))}</td>`;
     });
     html += '</tr>';
   });
@@ -114,7 +114,7 @@ export function printReport(title: string, content: string) {
     <!DOCTYPE html>
     <html>
     <head>
-      <title>${title}</title>
+      <title>${escapeHtml(title)}</title>
       <style>
         body {
           font-family: Arial, sans-serif;
@@ -162,7 +162,7 @@ export function printReport(title: string, content: string) {
     </head>
     <body>
       <div class="header">
-        <h1>${title}</h1>
+        <h1>${escapeHtml(title)}</h1>
         <p class="date">Дата формирования: ${new Date().toLocaleString('ru-RU')}</p>
       </div>
       ${content}
@@ -176,4 +176,10 @@ export function printReport(title: string, content: string) {
 
   printWindow.document.write(html);
   printWindow.document.close();
+}
+
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[character] || character));
 }

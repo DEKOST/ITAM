@@ -307,6 +307,8 @@ function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_equipment_qr ON equipment(qr_code);
     CREATE INDEX IF NOT EXISTS idx_equipment_inventory ON equipment(inventory_number);
     CREATE INDEX IF NOT EXISTS idx_equipment_serial ON equipment(serial_number);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_equipment_photos_one_primary
+      ON equipment_photos(equipment_id) WHERE is_primary = 1;
   `);
 
   // Миграция: добавляем колонку webauthn_challenge если её нет (для существующих БД)
@@ -541,17 +543,23 @@ function initDatabase() {
 // Инициализация начальных данных
 function seedDemoData() {
   const bcrypt = require('bcryptjs');
-  
+
   // Создание администратора по умолчанию
   const adminExists = db.prepare('SELECT COUNT(*) as count FROM auth_users WHERE username = ?').get('admin');
   if (adminExists.count === 0) {
+    if (process.env.NODE_ENV === 'production' && !process.env.ADMIN_PASSWORD) {
+      throw new Error('ADMIN_PASSWORD must be configured in production before bootstrapping the administrator');
+    }
     const { v4: uuidv4 } = require('uuid');
-    const passwordHash = bcrypt.hashSync('admin123', 10);
+    const password = process.env.ADMIN_PASSWORD || 'admin123';
+    const passwordHash = bcrypt.hashSync(password, 10);
     db.prepare(`
       INSERT INTO auth_users (id, username, password_hash, full_name, email, role)
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(uuidv4(), 'admin', passwordHash, 'Администратор системы', 'admin@domain.ru', 'admin');
-    console.log('✅ Администратор создан: admin / admin123');
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`✅ Администратор создан: admin / ${password}`);
+    }
   }
 }
 

@@ -3,6 +3,7 @@ const router = express.Router();
 const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
 const { adminMiddleware } = require('../middleware/auth');
+const { roomSchema, validate } = require('../middleware/validation');
 
 
 router.get('/', (req, res) => {
@@ -36,7 +37,7 @@ router.get('/:id', (req, res) => {
   res.json({ ...item, equipment });
 });
 
-router.post('/', adminMiddleware, (req, res) => {
+router.post('/', adminMiddleware, validate(roomSchema), (req, res) => {
   const { name, building, floor, description } = req.body;
   const id = uuidv4();
   db.prepare('INSERT INTO rooms (id, name, building, floor, description) VALUES (?, ?, ?, ?, ?)').run(id, name, building || '', floor || 0, description || '');
@@ -44,7 +45,7 @@ router.post('/', adminMiddleware, (req, res) => {
   res.status(201).json(item);
 });
 
-router.put('/:id', adminMiddleware, (req, res) => {
+router.put('/:id', adminMiddleware, validate(roomSchema), (req, res) => {
   const { name, building, floor, description } = req.body;
   const existing = db.prepare('SELECT * FROM rooms WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Помещение не найдено' });

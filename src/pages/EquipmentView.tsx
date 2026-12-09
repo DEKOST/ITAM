@@ -54,13 +54,8 @@ export default function EquipmentView() {
   const loadPhotos = async () => {
     if (!id) return;
     try {
-      const response = await fetch(`/api/equipment/${id}/photos`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('itam_token')}`
-        }
-      });
-      if (response.ok) {
-        const data = await response.json();
+      const data = await api.getEquipmentPhotos(id);
+      if (data) {
         setPhotos(data);
         
         // Очищаем кэш миниатюр при изменении фотографий

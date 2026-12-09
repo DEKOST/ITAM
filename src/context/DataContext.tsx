@@ -239,12 +239,7 @@ export function DataProvider({ children, isAuthenticated: authIsAuthenticated }:
   };
 
   const moveEquipmentFn = async (id: string, data: { user_id?: string; room_id?: string; comment?: string }) => {
-    // Конвертируем пустые строки в null для корректной валидации
-    const apiData = {
-      user_id: data.user_id || null,
-      room_id: data.room_id || null,
-      comment: data.comment || ''
-    };
+    const apiData = { ...data, comment: data.comment || '' };
     await api.moveEquipment(id, apiData);
     await refreshEquipment();
     notifyDataChange();

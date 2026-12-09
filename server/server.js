@@ -25,12 +25,6 @@ app.use(apiLimiter); // Глобальный rate limiter
 
 // Импорт данных из Excel
 // Раздача статических файлов (загруженные фотографии) с кэшированием
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
-  maxAge: '1h', // Кэшировать на 1 час (уменьшили для более быстрого обновления)
-  etag: true, // Включаем ETag для проверки изменений
-  lastModified: true // Включаем Last-Modified
-}));
-
 // Инициализация БД
 initDatabase();
 seedDemoData();
@@ -81,15 +75,24 @@ setInterval(() => {
 // Публичные роуты (без авторизации)
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/import', authMiddleware, require('./routes/import'));
+app.get('/api/health', (req, res) => {
+  const activeCert = db.prepare('SELECT * FROM ssl_certificates WHERE is_active = 1').get();
+  res.json({
+    status: 'ok',
+    https: !!activeCert,
+    domain: activeCert ? activeCert.domain : null,
+    timestamp: new Date().toISOString()
+  });
+});
 
 // Защищённые роуты (требуют авторизации)
 app.use('/api/equipment', authMiddleware, require('./routes/equipment'));
 app.use('/api/categories', authMiddleware, require('./routes/categories'));
 app.use('/api/types', authMiddleware, require('./routes/types'));
+app.use('/api/maintenance-types', authMiddleware, require('./routes/maintenanceTypes'));
 app.use('/api/users', authMiddleware, require('./routes/users'));
 app.use('/api/rooms', authMiddleware, require('./routes/rooms'));
 app.use('/api/subdivisions', authMiddleware, require('./routes/subdivisions'));
-app.use('/api/maintenance-types', authMiddleware, require('./routes/maintenanceTypes'));
 app.use('/api', authMiddleware, require('./routes/maintenance'));
 app.use('/api/certificates', authMiddleware, require('./routes/certificates'));
 app.use('/api/backups', authMiddleware, require('./routes/backups'));
@@ -133,17 +136,6 @@ app.get('/api/stats', authMiddleware, (req, res) => {
     byStatus,
     byType,
     recentEquipment
-  });
-});
-
-// Проверка статуса сервера (публичный)
-app.get('/api/health', (req, res) => {
-  const activeCert = db.prepare('SELECT * FROM ssl_certificates WHERE is_active = 1').get();
-  res.json({ 
-    status: 'ok', 
-    https: !!activeCert,
-    domain: activeCert ? activeCert.domain : null,
-    timestamp: new Date().toISOString()
   });
 });
 

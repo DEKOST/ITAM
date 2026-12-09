@@ -1,7 +1,7 @@
 // Автоматически определяем базовый URL API
 // Для production используем относительный путь (работает через reverse proxy)
 // Для разработки можно указать явно
-const API_BASE = window.location.hostname === 'localhost' && window.location.port === '5173'
+const API_BASE = window.location.hostname === 'localhost' && ['3000', '5173'].includes(window.location.port)
   ? 'http://localhost:3001/api'  // Режим разработки Vite
   : '/api';  // Production (через Apache/Nginx reverse proxy)
 
@@ -9,7 +9,7 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const token = localStorage.getItem('itam_token');
   
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> || {}),
   };
   
@@ -35,6 +35,23 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   }
   
   return response.json();
+}
+
+export function apiFetch(endpoint: string, options: RequestInit = {}) {
+  return fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers: {
+      ...(options.headers as Record<string, string> || {}),
+      ...(localStorage.getItem('itam_token') ? { Authorization: `Bearer ${localStorage.getItem('itam_token')}` } : {})
+    }
+  }).then(response => {
+    if (response.status === 401) {
+      localStorage.removeItem('itam_token');
+      window.location.hash = '#/login';
+      throw new Error('Сессия истекла. Войдите снова.');
+    }
+    return response;
+  });
 }
 
 // Equipment
@@ -93,14 +110,10 @@ export const deleteSubdivision = (id: string) => fetchAPI(`/subdivisions/${id}`,
 // Certificates (SSL)
 export const getCertificates = () => fetchAPI('/certificates');
 export const uploadCertificate = (formData: FormData) => {
-  const token = localStorage.getItem('itam_token');
-  return fetch(`${API_BASE}/certificates`, {
+  return fetchAPI('/certificates', {
     method: 'POST',
-    headers: { 'Authorization': `Bearer ${token}` },
+    headers: {},
     body: formData,
-  }).then(r => {
-    if (!r.ok) throw new Error('Ошибка загрузки');
-    return r.json();
   });
 };
 export const activateCertificate = (id: string) => fetchAPI(`/certificates/${id}/activate`, { method: 'POST' });
@@ -138,19 +151,20 @@ export const addMaintenance = (id: string, data: any) => fetchAPI(`/equipment/${
 export const getNextMaintenance = (id: string) => fetchAPI(`/equipment/${id}/next-maintenance`);
 
 // Photos
-export const getAllPrimaryPhotos = () => fetchAPI('/photos/primary');
-export const getEquipmentPhotos = (equipmentId: string) => fetchAPI(`/equipment/${equipmentId}/photos`);
+export const getAllPrimaryPhotos = () => fetchAPI('/photos/primary').then((photos: Record<string, string>) => {
+  const token = encodeURIComponent(localStorage.getItem('itam_token') || '');
+  return Object.fromEntries(Object.entries(photos).map(([id, url]) => [id, `${url}&token=${token}`]));
+});
+export const getEquipmentPhotos = (equipmentId: string) => fetchAPI(`/equipment/${equipmentId}/photos`).then(photos => photos.map((photo: any) => ({
+  ...photo,
+  file_path: `${photo.file_path}${photo.file_path.includes('?') ? '&' : '?'}token=${encodeURIComponent(localStorage.getItem('itam_token') || '')}`,
+  thumbnail_path: photo.thumbnail_path ? `${photo.thumbnail_path}&token=${encodeURIComponent(localStorage.getItem('itam_token') || '')}` : photo.thumbnail_path
+})));
 export const uploadEquipmentPhoto = (equipmentId: string, formData: FormData) => {
-  const token = localStorage.getItem('itam_token');
-  return fetch(`${API_BASE}/equipment/${equipmentId}/photos`, {
+  return fetchAPI(`/equipment/${equipmentId}/photos`, {
     method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`
-    },
+    headers: {},
     body: formData
-  }).then(r => {
-    if (!r.ok) throw new Error('Ошибка загрузки');
-    return r.json();
   });
 };
 export const deleteEquipmentPhoto = (equipmentId: string, photoId: string) => fetchAPI(`/equipment/${equipmentId}/photos/${photoId}`, { method: 'DELETE' });

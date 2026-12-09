@@ -68,18 +68,17 @@ router.post('/', adminMiddleware, (req, res) => {
     }
 
     const id = uuidv4();
-    db.prepare(`
-      INSERT INTO maintenance_types (id, name, description, interval_days, interval_months, interval_years)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, name, description || '', interval_days || 0, interval_months || 0, interval_years || 0);
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO maintenance_types (id, name, description, interval_days, interval_months, interval_years)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(id, name, description || '', interval_days || 0, interval_months || 0, interval_years || 0);
 
-    // Добавляем связи с категориями
-    if (category_ids && Array.isArray(category_ids) && category_ids.length > 0) {
-      const insertLink = db.prepare('INSERT INTO maintenance_type_categories (maintenance_type_id, category_id) VALUES (?, ?)');
-      for (const categoryId of category_ids) {
-        insertLink.run(id, categoryId);
+      if (category_ids && Array.isArray(category_ids) && category_ids.length > 0) {
+        const insertLink = db.prepare('INSERT INTO maintenance_type_categories (maintenance_type_id, category_id) VALUES (?, ?)');
+        for (const categoryId of category_ids) insertLink.run(id, categoryId);
       }
-    }
+    })();
 
     const type = db.prepare(`
       SELECT mt.*, 
@@ -106,21 +105,25 @@ router.put('/:id', adminMiddleware, (req, res) => {
       return res.status(400).json({ error: 'Название обязательно' });
     }
 
-    db.prepare(`
-      UPDATE maintenance_types 
-      SET name = ?, description = ?, interval_days = ?, interval_months = ?, interval_years = ?
-      WHERE id = ?
-    `).run(name, description || '', interval_days || 0, interval_months || 0, interval_years || 0, req.params.id);
-
-    // Обновляем связи с категориями
-    db.prepare('DELETE FROM maintenance_type_categories WHERE maintenance_type_id = ?').run(req.params.id);
-    
-    if (category_ids && Array.isArray(category_ids) && category_ids.length > 0) {
-      const insertLink = db.prepare('INSERT INTO maintenance_type_categories (maintenance_type_id, category_id) VALUES (?, ?)');
-      for (const categoryId of category_ids) {
-        insertLink.run(req.params.id, categoryId);
-      }
+    const existing = db.prepare('SELECT id FROM maintenance_types WHERE id = ?').get(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Тип обслуживания не найден' });
     }
+
+    db.transaction(() => {
+      db.prepare(`
+        UPDATE maintenance_types
+        SET name = ?, description = ?, interval_days = ?, interval_months = ?, interval_years = ?
+        WHERE id = ?
+      `).run(name, description || '', interval_days || 0, interval_months || 0, interval_years || 0, req.params.id);
+
+      db.prepare('DELETE FROM maintenance_type_categories WHERE maintenance_type_id = ?').run(req.params.id);
+
+      if (category_ids && Array.isArray(category_ids) && category_ids.length > 0) {
+        const insertLink = db.prepare('INSERT INTO maintenance_type_categories (maintenance_type_id, category_id) VALUES (?, ?)');
+        for (const categoryId of category_ids) insertLink.run(req.params.id, categoryId);
+      }
+    })();
 
     const type = db.prepare(`
       SELECT mt.*, 
@@ -141,6 +144,11 @@ router.put('/:id', adminMiddleware, (req, res) => {
 // Удалить тип обслуживания (деактивировать)
 router.delete('/:id', adminMiddleware, (req, res) => {
   try {
+    const existing = db.prepare('SELECT id FROM maintenance_types WHERE id = ?').get(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Тип обслуживания не найден' });
+    }
+
     db.prepare('UPDATE maintenance_types SET is_active = 0 WHERE id = ?').run(req.params.id);
     res.json({ success: true });
   } catch (error) {

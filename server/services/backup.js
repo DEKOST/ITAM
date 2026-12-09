@@ -6,6 +6,13 @@ const { db } = require('../db');
 const BACKUP_DIR = path.join(__dirname, '..', 'backups');
 const MAX_BACKUPS = 30; // Храним максимум 30 бэкапов
 
+function resolveBackupPath(filename) {
+  if (typeof filename !== 'string' || filename !== path.basename(filename) || !/^itam_(manual|backup)_[\w.-]+\.db$/.test(filename)) {
+    throw new Error('Недопустимое имя файла бэкапа');
+  }
+  return path.resolve(BACKUP_DIR, filename);
+}
+
 // Создаём директорию для бэкапов
 if (!fs.existsSync(BACKUP_DIR)) {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
@@ -102,21 +109,22 @@ function listBackups() {
 function restoreBackup(filename) {
   return new Promise((resolve, reject) => {
     try {
-      const backupPath = path.join(BACKUP_DIR, filename);
+      const backupPath = resolveBackupPath(filename);
       
       if (!fs.existsSync(backupPath)) {
         return reject(new Error('Файл бэкапа не найден'));
       }
       
-      // Закрываем текущее соединение
-      db.close();
-      
-      // Копируем бэкап на место основной БД
-      const dbPath = path.join(__dirname, 'itam.db');
-      fs.copyFileSync(backupPath, dbPath);
-      
-      console.log(`✅ БД восстановлена из: ${filename}`);
-      resolve({ success: true, filename });
+      const Database = require('better-sqlite3');
+      const checkDb = new Database(backupPath, { readonly: true });
+      const integrity = checkDb.pragma('integrity_check', { simple: true });
+      checkDb.close();
+      if (integrity !== 'ok') {
+        return reject(new Error('Резервная копия не прошла integrity_check'));
+      }
+
+      return reject(new Error('Восстановление требует остановки и перезапуска сервера'));
+
     } catch (err) {
       reject(err);
     }
@@ -126,7 +134,7 @@ function restoreBackup(filename) {
 // Удаление бэкапа
 function deleteBackup(filename) {
   try {
-    const backupPath = path.join(BACKUP_DIR, filename);
+    const backupPath = resolveBackupPath(filename);
     
     if (!fs.existsSync(backupPath)) {
       throw new Error('Файл бэкапа не найден');

@@ -22,7 +22,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // Автоматически определяем базовый URL API
-const API_BASE = window.location.hostname === 'localhost' && window.location.port === '5173'
+const API_BASE = window.location.hostname === 'localhost' && ['3000', '5173'].includes(window.location.port)
   ? 'http://localhost:3001/api'  // Режим разработки Vite
   : '/api';  // Production (через Apache/Nginx reverse proxy)
 

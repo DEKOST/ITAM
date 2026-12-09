@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useData } from '../context/DataContext';
 import { STATUS_LABELS, STATUS_COLORS, EquipmentStatus } from '../types';
 import { Link } from 'react-router-dom';
-import { exportToCSV, exportToExcel, printReport } from '../utils/export';
+import { exportToCSV, exportToExcel, printReport, escapeHtml } from '../utils/export';
 import { getAllPrimaryPhotos } from '../api';
 import SortableHeader, { SortConfig, sortData } from '../components/SortableHeader';
 
@@ -115,10 +115,12 @@ export default function Equipment() {
   };
 
   const toggleSelectAll = () => {
-    if (selectedIds.length === filtered.length) {
-      setSelectedIds([]);
+    const filteredIds = filtered.map(eq => eq.id);
+    const allFilteredSelected = filteredIds.length > 0 && filteredIds.every(id => selectedIds.includes(id));
+    if (allFilteredSelected) {
+      setSelectedIds(prev => prev.filter(id => !filteredIds.includes(id)));
     } else {
-      setSelectedIds(filtered.map(eq => eq.id));
+      setSelectedIds(prev => Array.from(new Set([...prev, ...filteredIds])));
     }
   };
 
@@ -245,14 +247,14 @@ export default function Equipment() {
     
     let tableHTML = '<table><thead><tr>';
     Object.values(exportHeaders).forEach(header => {
-      tableHTML += `<th>${header}</th>`;
+      tableHTML += `<th>${escapeHtml(header)}</th>`;
     });
     tableHTML += '</tr></thead><tbody>';
     
     data.forEach(row => {
       tableHTML += '<tr>';
       Object.keys(exportHeaders).forEach(key => {
-        tableHTML += `<td>${row[key as keyof typeof row]}</td>`;
+        tableHTML += `<td>${escapeHtml(String(row[key as keyof typeof row] ?? ''))}</td>`;
       });
       tableHTML += '</tr>';
     });
@@ -344,7 +346,7 @@ export default function Equipment() {
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8 text-center text-gray-500">
             Оборудование не найдено
           </div>
-        ) : filtered.map(eq => (
+        ) : sorted.map(eq => (
           <div key={eq.id} className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
             <div className="flex items-start gap-3">
               <input

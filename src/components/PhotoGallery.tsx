@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
+import * as api from '../api';
 
 interface Photo {
   id: string;
@@ -22,7 +22,6 @@ interface PhotoGalleryProps {
 }
 
 export default function PhotoGallery({ equipmentId, photos, onPhotosChange }: PhotoGalleryProps) {
-  const { token } = useAuth();
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -81,18 +80,7 @@ export default function PhotoGallery({ equipmentId, photos, onPhotosChange }: Ph
 
   const handleSetPrimary = async (photoId: string) => {
     try {
-      const response = await fetch(`/api/equipment/${equipmentId}/photos/${photoId}/primary`, {
-        method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Ошибка');
-      }
+      await api.setPrimaryPhoto(equipmentId, photoId);
 
       // Очищаем кэш при изменении основной фотографии
       clearPhotosCache();
@@ -107,17 +95,7 @@ export default function PhotoGallery({ equipmentId, photos, onPhotosChange }: Ph
 
     setDeleting(photoId);
     try {
-      const response = await fetch(`/api/equipment/${equipmentId}/photos/${photoId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Ошибка');
-      }
+      await api.deleteEquipmentPhoto(equipmentId, photoId);
 
       // Очищаем кэш при удалении фотографии
       clearPhotosCache();

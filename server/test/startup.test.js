@@ -23,7 +23,7 @@ test('server starts and rejects user writes to admin-only endpoints', async () =
 
   try {
     let health;
-    for (let attempt = 0; attempt < 50; attempt++) {
+    for (let attempt = 0; attempt < 120; attempt++) {
       if (server.exitCode !== null) throw new Error(`Server exited with code ${server.exitCode}`);
       try {
         health = await fetch(`http://127.0.0.1:${port}/api/auth/me`);

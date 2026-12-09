@@ -7,6 +7,7 @@ const { db } = require('../db');
 const { v4: uuidv4 } = require('uuid');
 const { adminMiddleware } = require('../middleware/auth');
 const https = require('https');
+const { execFileSync } = require('child_process');
 
 // Папка для сертификатов
 const CERTS_DIR = path.join(__dirname, '..', 'certs');
@@ -39,8 +40,8 @@ const upload = multer({
 });
 
 // Получить все сертификаты
-router.get('/', (req, res) => {
-  const certs = db.prepare('SELECT * FROM ssl_certificates ORDER BY created_at DESC').all();
+router.get('/', adminMiddleware, (req, res) => {
+  const certs = db.prepare('SELECT id, name, domain, issuer, valid_from, valid_to, is_active, created_at FROM ssl_certificates ORDER BY created_at DESC').all();
   
   // Проверяем статус каждого сертификата
   const certsWithStatus = certs.map(cert => {
@@ -115,10 +116,15 @@ router.post('/', adminMiddleware, upload.fields([
     // Игнорируем ошибки парсинга
   }
   
-  db.prepare(`
-    INSERT INTO ssl_certificates (id, name, domain, cert_path, key_path, ca_path, issuer, valid_from, valid_to)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, name, domain, certPath, keyPath, caPath, issuer, validFrom, validTo);
+  try {
+    db.prepare(`
+      INSERT INTO ssl_certificates (id, name, domain, cert_path, key_path, ca_path, issuer, valid_from, valid_to)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, name, domain, certPath, keyPath, caPath, issuer, validFrom, validTo);
+  } catch (error) {
+    cleanupFiles(req.files);
+    return res.status(500).json({ error: error.message });
+  }
   
   const cert = db.prepare('SELECT * FROM ssl_certificates WHERE id = ?').get(id);
   res.status(201).json(cert);
@@ -135,16 +141,19 @@ router.post('/:id/activate', adminMiddleware, (req, res) => {
   }
   
   // Деактивируем все другие сертификаты
-  db.prepare('UPDATE ssl_certificates SET is_active = 0').run();
-  
-  // Активируем выбранный
-  db.prepare('UPDATE ssl_certificates SET is_active = 1 WHERE id = ?').run(req.params.id);
+  db.transaction(() => {
+    db.prepare('UPDATE ssl_certificates SET is_active = 0').run();
+    db.prepare('UPDATE ssl_certificates SET is_active = 1 WHERE id = ?').run(req.params.id);
+  })();
   
   res.json({ success: true, message: 'Сертификат активирован. Перезапустите сервер для применения.' });
 });
 
 // Деактивировать сертификат
 router.post('/:id/deactivate', adminMiddleware, (req, res) => {
+  const existing = db.prepare('SELECT id FROM ssl_certificates WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Сертификат не найден' });
+
   db.prepare('UPDATE ssl_certificates SET is_active = 0 WHERE id = ?').run(req.params.id);
   res.json({ success: true, message: 'Сертификат деактивирован. Перезапустите сервер для применения.' });
 });
@@ -180,17 +189,23 @@ router.post('/generate-self-signed', adminMiddleware, (req, res) => {
   }
   
   const certName = name || `Self-signed ${domain}`;
-  const validDays = days || 365;
+  const validDays = Number(days || 365);
+
+  if (!/^[a-z0-9.-]+$/i.test(domain) || !Number.isInteger(validDays) || validDays < 1 || validDays > 3650) {
+    return res.status(400).json({ error: 'Некорректный домен или срок сертификата' });
+  }
   
   try {
     // Используем openssl для генерации
-    const { execSync } = require('child_process');
     const id = uuidv4();
     const certPath = path.join(CERTS_DIR, `${id}.crt`);
     const keyPath = path.join(CERTS_DIR, `${id}.key`);
     
     // Генерируем самоподписанный сертификат
-    execSync(`openssl req -x509 -newkey rsa:2048 -keyout "${keyPath}" -out "${certPath}" -days ${validDays} -nodes -subj "/CN=${domain}"`);
+    execFileSync('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath,
+      '-out', certPath, '-days', String(validDays), '-nodes', '-subj', `/CN=${domain}`
+    ]);
     
     const validFrom = new Date().toISOString();
     const validTo = new Date(Date.now() + validDays * 24 * 60 * 60 * 1000).toISOString();
@@ -241,10 +256,10 @@ function parseCertInfo(certPem) {
   
   try {
     const { execSync } = require('child_process');
-    const tempFile = path.join(CERTS_DIR, 'temp_cert.pem');
+    const tempFile = path.join(CERTS_DIR, `temp_${uuidv4()}.pem`);
     fs.writeFileSync(tempFile, certPem);
     
-    const output = execSync(`openssl x509 -in "${tempFile}" -noout -subject -issuer -dates 2>/dev/null`, { encoding: 'utf8' });
+    const output = execFileSync('openssl', ['x509', '-in', tempFile, '-noout', '-subject', '-issuer', '-dates'], { encoding: 'utf8' });
     
     const subjectMatch = output.match(/subject=.*CN\s*=\s*([^\n\/]+)/);
     if (subjectMatch) info.subject = subjectMatch[1].trim();

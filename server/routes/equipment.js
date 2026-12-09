@@ -58,6 +58,27 @@ router.get('/', (req, res) => {
   res.json(items);
 });
 
+// Статистика
+router.get('/stats/summary', (req, res) => {
+  const total = db.prepare('SELECT COUNT(*) as count FROM equipment').get();
+  const byStatus = db.prepare('SELECT status, COUNT(*) as count FROM equipment GROUP BY status').all();
+  const byType = db.prepare(`
+    SELECT et.name, COUNT(*) as count
+    FROM equipment e
+    JOIN equipment_types et ON e.type_id = et.id
+    GROUP BY et.name
+  `).all();
+  const byCategory = db.prepare(`
+    SELECT c.name, COUNT(*) as count
+    FROM equipment e
+    JOIN equipment_types et ON e.type_id = et.id
+    JOIN categories c ON et.category_id = c.id
+    GROUP BY c.name
+  `).all();
+
+  res.json({ total: total.count, byStatus, byType, byCategory });
+});
+
 // Получить одно оборудование по ID
 router.get('/:id', (req, res) => {
   const item = db.prepare(`
@@ -185,6 +206,12 @@ router.post('/', adminMiddleware, writeLimiter, validate(equipmentSchema), (req,
   // Проверка существования типа
   const typeExists = db.prepare('SELECT id FROM equipment_types WHERE id = ?').get(type_id);
   if (!typeExists) return res.status(400).json({ error: 'Тип оборудования не найден' });
+  if (user_id && !db.prepare('SELECT id FROM users WHERE id = ?').get(user_id)) {
+    return res.status(400).json({ error: 'Сотрудник не найден' });
+  }
+  if (room_id && !db.prepare('SELECT id FROM rooms WHERE id = ?').get(room_id)) {
+    return res.status(400).json({ error: 'Помещение не найдено' });
+  }
 
   const id = uuidv4();
   const qr_code = id; // QR код = ID оборудования
@@ -206,15 +233,16 @@ router.put('/:id', adminMiddleware, writeLimiter, validate(equipmentUpdateSchema
   const { name, serial_number, inventory_number, type_id, status, user_id, room_id, purchase_date, warranty_end, last_maintenance_date, next_maintenance_date, notes, cpu, ram, storage_type, storage_size } = req.body;
   const changedBy = req.user ? req.user.id : null;
 
-  // Если статус изменился - логируем
-  if (status && status !== existing.status) {
-    db.prepare('INSERT INTO status_logs (id, equipment_id, from_status, to_status) VALUES (?, ?, ?, ?)').run(uuidv4(), req.params.id, existing.status, status);
-  }
+  const updateEquipment = db.transaction(() => {
+    // Если статус изменился - логируем
+    if (status && status !== existing.status) {
+      db.prepare('INSERT INTO status_logs (id, equipment_id, from_status, to_status) VALUES (?, ?, ?, ?)').run(uuidv4(), req.params.id, existing.status, status);
+    }
 
-  // Если перемещение - логируем
-  if ((user_id !== undefined && user_id !== existing.user_id) || (room_id !== undefined && room_id !== existing.room_id)) {
-    db.prepare('INSERT INTO move_logs (id, equipment_id, from_user_id, to_user_id, from_room_id, to_room_id) VALUES (?, ?, ?, ?, ?, ?)').run(uuidv4(), req.params.id, existing.user_id, user_id || null, existing.room_id, room_id || null);
-  }
+    // Если перемещение - логируем
+    if ((user_id !== undefined && user_id !== existing.user_id) || (room_id !== undefined && room_id !== existing.room_id)) {
+      db.prepare('INSERT INTO move_logs (id, equipment_id, from_user_id, to_user_id, from_room_id, to_room_id) VALUES (?, ?, ?, ?, ?, ?)').run(uuidv4(), req.params.id, existing.user_id, user_id || null, existing.room_id, room_id || null);
+    }
 
   // Логируем все изменения полей
   const fieldsToLog = [
@@ -231,7 +259,7 @@ router.put('/:id', adminMiddleware, writeLimiter, validate(equipmentUpdateSchema
     { field: 'notes', oldValue: existing.notes, newValue: notes !== undefined ? notes : existing.notes }
   ];
 
-  fieldsToLog.forEach(({ field, oldValue, newValue }) => {
+    fieldsToLog.forEach(({ field, oldValue, newValue }) => {
     // Логируем только если значение действительно изменилось
     if (String(oldValue || '') !== String(newValue || '')) {
       db.prepare('INSERT INTO equipment_field_changes (id, equipment_id, field_name, old_value, new_value, changed_by) VALUES (?, ?, ?, ?, ?, ?)').run(
@@ -243,16 +271,16 @@ router.put('/:id', adminMiddleware, writeLimiter, validate(equipmentUpdateSchema
         changedBy
       );
     }
-  });
+    });
 
-  db.prepare(`
+    db.prepare(`
     UPDATE equipment SET 
       name = ?, serial_number = ?, inventory_number = ?, type_id = ?, status = ?, 
       user_id = ?, room_id = ?, purchase_date = ?, warranty_end = ?, 
       last_maintenance_date = ?, next_maintenance_date = ?, notes = ?,
       cpu = ?, ram = ?, storage_type = ?, storage_size = ?
     WHERE id = ?
-  `).run(
+    `).run(
     name || existing.name,
     serial_number !== undefined ? serial_number : existing.serial_number,
     inventory_number !== undefined ? inventory_number : existing.inventory_number,
@@ -270,7 +298,10 @@ router.put('/:id', adminMiddleware, writeLimiter, validate(equipmentUpdateSchema
     storage_type !== undefined ? storage_type : existing.storage_type,
     storage_size !== undefined ? storage_size : existing.storage_size,
     req.params.id
-  );
+    );
+  });
+
+  updateEquipment();
 
   const item = db.prepare('SELECT * FROM equipment WHERE id = ?').get(req.params.id);
   res.json(item);
@@ -284,8 +315,10 @@ router.patch('/:id/status', adminMiddleware, writeLimiter, validate(changeStatus
 
   const changedBy = req.user ? req.user.id : null;
 
-  db.prepare('UPDATE equipment SET status = ? WHERE id = ?').run(status, req.params.id);
-  db.prepare('INSERT INTO status_logs (id, equipment_id, from_status, to_status, changed_by, comment) VALUES (?, ?, ?, ?, ?, ?)').run(uuidv4(), req.params.id, existing.status, status, changedBy, comment || '');
+  db.transaction(() => {
+    db.prepare('UPDATE equipment SET status = ? WHERE id = ?').run(status, req.params.id);
+    db.prepare('INSERT INTO status_logs (id, equipment_id, from_status, to_status, changed_by, comment) VALUES (?, ?, ?, ?, ?, ?)').run(uuidv4(), req.params.id, existing.status, status, changedBy, comment || '');
+  })();
 
   const item = db.prepare('SELECT * FROM equipment WHERE id = ?').get(req.params.id);
   res.json(item);
@@ -299,8 +332,10 @@ router.patch('/:id/move', adminMiddleware, writeLimiter, validate(moveSchema), (
 
   const changedBy = req.user ? req.user.id : null;
 
-  db.prepare('UPDATE equipment SET user_id = ?, room_id = ? WHERE id = ?').run(user_id || null, room_id || null, req.params.id);
-  db.prepare('INSERT INTO move_logs (id, equipment_id, from_user_id, to_user_id, from_room_id, to_room_id, changed_by, comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(uuidv4(), req.params.id, existing.user_id, user_id || null, existing.room_id, room_id || null, changedBy, comment || '');
+  db.transaction(() => {
+    db.prepare('UPDATE equipment SET user_id = ?, room_id = ? WHERE id = ?').run(user_id || null, room_id || null, req.params.id);
+    db.prepare('INSERT INTO move_logs (id, equipment_id, from_user_id, to_user_id, from_room_id, to_room_id, changed_by, comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(uuidv4(), req.params.id, existing.user_id, user_id || null, existing.room_id, room_id || null, changedBy, comment || '');
+  })();
 
   const item = db.prepare('SELECT * FROM equipment WHERE id = ?').get(req.params.id);
   res.json(item);
@@ -385,32 +420,6 @@ router.delete('/:id', adminMiddleware, writeLimiter, (req, res) => {
 
   db.prepare('DELETE FROM equipment WHERE id = ?').run(req.params.id);
   res.json({ success: true });
-});
-
-// Статистика
-router.get('/stats/summary', (req, res) => {
-  const total = db.prepare('SELECT COUNT(*) as count FROM equipment').get();
-  const byStatus = db.prepare('SELECT status, COUNT(*) as count FROM equipment GROUP BY status').all();
-  const byType = db.prepare(`
-    SELECT et.name, COUNT(*) as count 
-    FROM equipment e 
-    JOIN equipment_types et ON e.type_id = et.id 
-    GROUP BY et.name
-  `).all();
-  const byCategory = db.prepare(`
-    SELECT c.name, COUNT(*) as count 
-    FROM equipment e 
-    JOIN equipment_types et ON e.type_id = et.id 
-    JOIN categories c ON et.category_id = c.id 
-    GROUP BY c.name
-  `).all;
-
-  res.json({
-    total: total.count,
-    byStatus,
-    byType,
-    byCategory: byCategory()
-  });
 });
 
 module.exports = router;

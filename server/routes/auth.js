@@ -211,7 +211,8 @@ router.delete('/users/:id', authMiddleware, adminMiddleware, (req, res) => {
 
 // Журнал авторизации
 router.get('/logs', authMiddleware, adminMiddleware, (req, res) => {
-  const limit = parseInt(req.query.limit) || 50;
+  const requestedLimit = Number.parseInt(req.query.limit, 10);
+  const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 50;
   const logs = db.prepare(`
     SELECT al.*, au.username as user_username
     FROM auth_logs al

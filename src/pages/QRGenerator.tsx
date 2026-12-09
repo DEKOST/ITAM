@@ -39,10 +39,12 @@ export default function QRGenerator() {
   };
 
   const selectAll = () => {
-    if (selectedIds.length === filtered.length) {
-      setSelectedIds([]);
+    const filteredIds = filtered.map(eq => eq.id);
+    const allFilteredSelected = filteredIds.length > 0 && filteredIds.every(id => selectedIds.includes(id));
+    if (allFilteredSelected) {
+      setSelectedIds(prev => prev.filter(id => !filteredIds.includes(id)));
     } else {
-      setSelectedIds(filtered.map(e => e.id));
+      setSelectedIds(prev => Array.from(new Set([...prev, ...filteredIds])));
     }
   };
 
@@ -65,7 +67,12 @@ export default function QRGenerator() {
         </head>
         <body>
           <h2 class="no-print">QR коды оборудования</h2>
-          ${printContent.innerHTML}
+          ${printContent.innerHTML.replace(/<h4([^>]*)>([\s\S]*?)<\/h4>|<p([^>]*)>([\s\S]*?)<\/p>/g, (match, hAttrs, hText, pAttrs, pText) => {
+            const attrs = hAttrs ?? pAttrs ?? '';
+            const text = hText ?? pText ?? '';
+            const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return hAttrs !== undefined ? `<h4${attrs}>${escaped}</h4>` : `<p${attrs}>${escaped}</p>`;
+          })}
         </body>
       </html>
     `);

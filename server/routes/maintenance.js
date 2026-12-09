@@ -56,6 +56,11 @@ router.get('/equipment/:id/maintenance/last/:typeId', (req, res) => {
 // Добавить новую запись обслуживания
 router.post('/equipment/:id/maintenance', adminMiddleware, (req, res) => {
   try {
+    const equipment = db.prepare('SELECT id FROM equipment WHERE id = ?').get(req.params.id);
+    if (!equipment) {
+      return res.status(404).json({ error: 'Оборудование не найдено' });
+    }
+
     const { maintenance_type_id, date, description, notes } = req.body;
     
     if (!maintenance_type_id || !date) {
@@ -88,13 +93,14 @@ router.post('/equipment/:id/maintenance', adminMiddleware, (req, res) => {
     const changedBy = req.user ? req.user.id : null;
 
     const id = uuidv4();
-    db.prepare(`
-      INSERT INTO maintenance_logs (id, equipment_id, maintenance_type_id, date, description, next_maintenance_date, notes, changed_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.params.id, maintenance_type_id, date, description || '', nextMaintenanceDate, notes || '', changedBy);
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO maintenance_logs (id, equipment_id, maintenance_type_id, date, description, next_maintenance_date, notes, changed_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, req.params.id, maintenance_type_id, date, description || '', nextMaintenanceDate, notes || '', changedBy);
 
-    // Обновляем next_maintenance_date в таблице equipment
-    db.prepare('UPDATE equipment SET next_maintenance_date = ? WHERE id = ?').run(nextMaintenanceDate, req.params.id);
+      db.prepare('UPDATE equipment SET next_maintenance_date = ? WHERE id = ?').run(nextMaintenanceDate, req.params.id);
+    })();
 
     const log = db.prepare(`
       SELECT 

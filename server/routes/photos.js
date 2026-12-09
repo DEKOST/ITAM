@@ -14,7 +14,10 @@ router.get('/photo/:photoId', authMiddleware, (req, res, next) => {
   const selectedPath = req.query.thumbnail === '1' ? photo.thumbnail_path : photo.file_path;
   if (!selectedPath) return res.status(404).end();
   res.set('Cache-Control', 'private, max-age=3600');
-  res.sendFile(path.resolve(__dirname, '..', selectedPath), error => {
+  const uploadRoot = path.resolve(__dirname, '..', 'uploads');
+  const absolutePath = path.resolve(uploadRoot, selectedPath.replace(/^[/\\]+/, ''));
+  if (!absolutePath.startsWith(`${uploadRoot}${path.sep}`)) return res.status(404).end();
+  res.sendFile(absolutePath, error => {
     if (error) next(error);
   });
 });

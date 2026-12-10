@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { invalidatePrimaryPhotosCache, uploadEquipmentPhoto } from '../api';
 
 interface PhotoUploadProps {
   equipmentId: string;
@@ -7,7 +7,6 @@ interface PhotoUploadProps {
 }
 
 export default function PhotoUpload({ equipmentId, onUploadComplete }: PhotoUploadProps) {
-  const { token } = useAuth();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -26,36 +25,25 @@ export default function PhotoUpload({ equipmentId, onUploadComplete }: PhotoUplo
         
         // Проверка размера (10 MB)
         if (file.size > 10 * 1024 * 1024) {
-          throw new Error(`Файл ${file.name} превышает 10 MB`);
+          throw new Error(`Файл ${file.name} превышает допустимый размер 10 MB`);
         }
 
         // Проверка типа
-        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
-        if (!allowedTypes.includes(file.type)) {
+        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'];
+        const extension = file.name.split('.').pop()?.toLowerCase();
+        const allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif'];
+        if (!allowedTypes.includes(file.type) && !allowedExtensions.includes(extension || '')) {
           throw new Error(`Файл ${file.name} имеет недопустимый тип`);
         }
 
         const formData = new FormData();
         formData.append('photo', file);
 
-        const response = await fetch(`/api/equipment/${equipmentId}/photos`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`
-          },
-          body: formData
-        });
-
-        if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.error || 'Ошибка загрузки');
-        }
+        await uploadEquipmentPhoto(equipmentId, formData);
       }
 
       // Очищаем кэш миниатюр после загрузки новых фотографий
-      localStorage.removeItem('primaryPhotos');
-      localStorage.removeItem('primaryPhotosTimestamp');
-      localStorage.removeItem('primaryPhotosVersion');
+      invalidatePrimaryPhotosCache();
 
       onUploadComplete();
       
@@ -75,7 +63,7 @@ export default function PhotoUpload({ equipmentId, onUploadComplete }: PhotoUplo
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/jpg,image/png,image/gif,image/webp"
+        accept="image/jpeg,image/jpg,image/png,image/gif,image/webp,image/heic,image/heif,.heic,.heif"
         multiple
         onChange={handleFileSelect}
         disabled={uploading}

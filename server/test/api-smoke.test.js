@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const sharp = require('sharp');
 
 test('isolated API smoke covers mounted read and write workflows', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'itam-api-smoke-'));
@@ -182,6 +183,79 @@ test('isolated API smoke covers mounted read and write workflows', async () => {
     assert.equal((await json(`/api/accessories/${equipment.id}/accessories`, { token: user })).length, 0);
 
     assert.deepEqual(await json(`/api/equipment/${equipment.id}/photos`, { token: user }), []);
+    const primaryPhotosResponse = await request('/api/photos/primary', { token: user });
+    assert.equal(primaryPhotosResponse.headers.get('cache-control'), 'no-store');
+    const equipmentPhotosResponse = await request(`/api/equipment/${equipment.id}/photos`, { token: user });
+    assert.equal(equipmentPhotosResponse.headers.get('cache-control'), 'no-store');
+    const imageBuffer = await sharp({
+      create: { width: 3000, height: 4000, channels: 3, background: { r: 24, g: 96, b: 160 } }
+    }).jpeg().toBuffer();
+    const form = new FormData();
+    form.append('photo', new Blob([imageBuffer], { type: 'image/jpeg' }), 'large-test.jpg');
+    const uploadResponse = await fetch(`${base}/api/equipment/${equipment.id}/photos`, {
+      method: 'POST', headers: { authorization: `Bearer ${adminToken}` }, body: form
+    });
+    assert.equal(uploadResponse.status, 201);
+    assert.match(uploadResponse.headers.get('content-type'), /application\/json/);
+    const uploadedPhoto = await uploadResponse.json();
+    assert.equal(uploadedPhoto.mime_type, 'image/jpeg');
+    assert.match(uploadedPhoto.file_path, /\.jpg$/);
+    assert.match(uploadedPhoto.thumbnail_path, /\.jpg$/);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', uploadedPhoto.file_path)));
+    assert.ok(fs.existsSync(path.join(__dirname, '..', uploadedPhoto.thumbnail_path)));
+    const dimensions = await sharp(path.join(__dirname, '..', uploadedPhoto.file_path)).metadata();
+    assert.ok(Math.max(dimensions.width, dimensions.height) <= 2048);
+    created.push({ path: `/api/equipment/${equipment.id}/photos/${uploadedPhoto.id}` });
+    const secondForm = new FormData();
+    secondForm.append('photo', new Blob([imageBuffer], { type: 'image/jpeg' }), 'second-test.jpg');
+    const secondUploadResponse = await fetch(`${base}/api/equipment/${equipment.id}/photos`, {
+      method: 'POST', headers: { authorization: `Bearer ${adminToken}` }, body: secondForm
+    });
+    assert.equal(secondUploadResponse.status, 201);
+    const secondPhoto = await secondUploadResponse.json();
+    assert.equal(secondPhoto.is_primary, 0);
+    const photosBeforeDelete = await json(`/api/equipment/${equipment.id}/photos`, { token: user });
+    assert.deepEqual(photosBeforeDelete.map(photo => photo.id), [uploadedPhoto.id, secondPhoto.id]);
+    assert.equal(photosBeforeDelete[0].is_primary, 1);
+
+    const deletePrimaryResponse = await request(`/api/equipment/${equipment.id}/photos/${uploadedPhoto.id}`, {
+      token: adminToken, method: 'DELETE'
+    });
+    const deletePrimary = await deletePrimaryResponse.json();
+    assert.deepEqual(deletePrimary, { success: true, primary_photo_id: secondPhoto.id });
+    const photosAfterPrimaryDelete = await json(`/api/equipment/${equipment.id}/photos`, { token: user });
+    assert.equal(photosAfterPrimaryDelete.length, 1);
+    assert.equal(photosAfterPrimaryDelete[0].id, secondPhoto.id);
+    assert.equal(photosAfterPrimaryDelete[0].is_primary, 1);
+
+    const deleteLastResponse = await request(`/api/equipment/${equipment.id}/photos/${secondPhoto.id}`, {
+      token: adminToken, method: 'DELETE'
+    });
+    assert.deepEqual(await deleteLastResponse.json(), { success: true, primary_photo_id: null });
+    assert.deepEqual(await json(`/api/equipment/${equipment.id}/photos`, { token: user }), []);
+
+    const invalidForm = new FormData();
+    invalidForm.append('photo', new Blob([Buffer.from('not-an-image')], { type: 'image/heic' }), 'broken.heic');
+    const invalidUpload = await fetch(`${base}/api/equipment/${equipment.id}/photos`, {
+      method: 'POST', headers: { authorization: `Bearer ${adminToken}` }, body: invalidForm
+    });
+    assert.equal(invalidUpload.status, 400);
+    assert.match(invalidUpload.headers.get('content-type'), /application\/json/);
+    assert.ok((await invalidUpload.json()).error);
+    const oversizedForm = new FormData();
+    oversizedForm.append('photo', new Blob([Buffer.alloc(10 * 1024 * 1024 + 1)], { type: 'image/jpeg' }), 'oversized.jpg');
+    const oversizedUpload = await fetch(`${base}/api/equipment/${equipment.id}/photos`, {
+      method: 'POST', headers: { authorization: `Bearer ${adminToken}` }, body: oversizedForm
+    });
+    assert.equal(oversizedUpload.status, 400);
+    assert.match(oversizedUpload.headers.get('content-type'), /application\/json/);
+    assert.match((await oversizedUpload.json()).error, /10 MB/);
+    const missingApi = await fetch(`${base}/api/does-not-exist`, {
+      headers: { authorization: `Bearer ${adminToken}` }
+    });
+    assert.equal(missingApi.status, 404);
+    assert.match(missingApi.headers.get('content-type'), /application\/json/);
+    assert.ok((await missingApi.json()).error);
     await request(`/api/import/users`, { token: adminToken, method: 'POST', expected: 400 });
     await request(`/api/import/equipment`, { token: adminToken, method: 'POST', expected: 400 });
     await request(`/api/equipment/${equipment.id}/maintenance`, {

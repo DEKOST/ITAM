@@ -1,0 +1,7 @@
+const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+module.exports = {
+  MAX_UPLOAD_BYTES,
+  MAX_IMAGE_BYTES
+};

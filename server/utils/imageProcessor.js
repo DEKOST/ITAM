@@ -1,189 +1,106 @@
 const sharp = require('sharp');
+const heicConvert = require('heic-convert');
 const path = require('path');
 const fs = require('fs');
 const { randomUUID } = require('crypto');
 
-// Транслитерация русского текста в латиницу
+const MAX_INPUT_PIXELS = 40e6;
+
 function transliterate(text) {
   const ru = {
-    'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd',
-    'е': 'e', 'ё': 'yo', 'ж': 'zh', 'з': 'z', 'и': 'i',
-    'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n',
-    'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't',
-    'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch',
-    'ш': 'sh', 'щ': 'sch', 'ъ': '', 'ы': 'y', 'ь': '',
-    'э': 'e', 'ю': 'yu', 'я': 'ya',
-    'А': 'A', 'Б': 'B', 'В': 'V', 'Г': 'G', 'Д': 'D',
-    'Е': 'E', 'Ё': 'Yo', 'Ж': 'Zh', 'З': 'Z', 'И': 'I',
-    'Й': 'Y', 'К': 'K', 'Л': 'L', 'М': 'M', 'Н': 'N',
-    'О': 'O', 'П': 'P', 'Р': 'R', 'С': 'S', 'Т': 'T',
-    'У': 'U', 'Ф': 'F', 'Х': 'H', 'Ц': 'Ts', 'Ч': 'Ch',
-    'Ш': 'Sh', 'Щ': 'Sch', 'Ъ': '', 'Ы': 'Y', 'Ь': '',
-    'Э': 'E', 'Ю': 'Yu', 'Я': 'Ya'
+    а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i',
+    й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't',
+    у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '',
+    э: 'e', ю: 'yu', я: 'ya', А: 'A', Б: 'B', В: 'V', Г: 'G', Д: 'D', Е: 'E', Ё: 'Yo',
+    Ж: 'Zh', З: 'Z', И: 'I', Й: 'Y', К: 'K', Л: 'L', М: 'M', Н: 'N', О: 'O', П: 'P',
+    Р: 'R', С: 'S', Т: 'T', У: 'U', Ф: 'F', Х: 'H', Ц: 'Ts', Ч: 'Ch', Ш: 'Sh', Щ: 'Sch',
+    Ъ: '', Ы: 'Y', Ь: '', Э: 'E', Ю: 'Yu', Я: 'Ya'
   };
-
   return text.split('').map(char => ru[char] || char).join('');
 }
 
-// Создание имени файла на основе названия оборудования
-function createFileName(equipmentName, originalExt) {
-  // Транслитерируем название
-  let transliterated = transliterate(equipmentName);
-  
-  // Заменяем пробелы и специальные символы на дефисы
-  transliterated = transliterated
-    .replace(/[^a-zA-Z0-9\s-]/g, '') // Убираем все кроме букв, цифр, пробелов и дефисов
-    .replace(/\s+/g, '-') // Заменяем пробелы на дефисы
-    .replace(/-+/g, '-') // Убираем множественные дефисы
+function createFileName(equipmentName, originalExt = '') {
+  let transliterated = transliterate(equipmentName)
+    .replace(/[^a-zA-Z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
     .toLowerCase();
-  
-  // Если название пустое после обработки, используем "photo"
-  if (!transliterated) {
-    transliterated = 'photo';
-  }
-  
+  if (!transliterated) transliterated = 'photo';
   return transliterated + originalExt;
 }
 
-// Создание миниатюры из изображения
-async function createThumbnail(inputPath, outputPath, size = 300) {
+function isHeicPath(inputPath) {
+  return ['.heic', '.heif'].includes(path.extname(inputPath).toLowerCase());
+}
+
+async function readImageBuffer(inputPath) {
+  const input = await fs.promises.readFile(inputPath);
+  if (!isHeicPath(inputPath)) return input;
+
   try {
-    await sharp(inputPath)
-      .rotate() // Автоматически применяем EXIF ориентацию
-      .resize(size, size, {
-        fit: 'cover',
-        position: 'center'
-      })
-      .jpeg({ quality: 85 }) // Сжимаем в JPEG с качеством 85%
-      .toFile(outputPath);
-    
-    return true;
+    return await heicConvert({ buffer: input, format: 'JPEG', quality: 0.9 });
   } catch (error) {
-    console.error('Ошибка создания миниатюры:', error);
-    return false;
+    const decoderError = new Error(
+      'HEIC/HEIF не удалось декодировать. Файл должен использовать HEVC и содержать встроенный поддерживаемый декодер.'
+    );
+    decoderError.code = 'IMAGE_DECODER_ERROR';
+    decoderError.cause = error;
+    throw decoderError;
   }
 }
 
-// Сжатие оригинального изображения без потери качества
-async function compressImage(inputPath, outputPath) {
-  try {
-    const metadata = await sharp(inputPath).metadata();
-    
-    // Определяем формат и применяем оптимальные настройки
-    let processor = sharp(inputPath)
-      .rotate(); // Автоматически применяем EXIF ориентацию
-    
-    if (metadata.format === 'jpeg' || metadata.format === 'jpg') {
-      processor = processor.jpeg({ 
-        quality: 90, // Высокое качество
-        progressive: true, // Прогрессивная загрузка
-        mozjpeg: true // Оптимизация Mozilla
-      });
-    } else if (metadata.format === 'png') {
-      processor = processor.png({ 
-        quality: 90,
-        compressionLevel: 9, // Максимальное сжатие
-        progressive: true
-      });
-    } else if (metadata.format === 'webp') {
-      processor = processor.webp({ 
-        quality: 90,
-        lossless: false
-      });
-    }
-    
-    await processor.toFile(outputPath);
-    return true;
-  } catch (error) {
-    console.error('Ошибка сжатия изображения:', error);
-    return false;
-  }
+async function createThumbnail(input, outputPath, size = 300) {
+  await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
+    .rotate()
+    .resize(size, size, { fit: 'cover', position: 'center' })
+    .jpeg({ quality: 85 })
+    .toFile(outputPath);
+  return true;
 }
 
-// Обработка загруженного изображения
+async function compressImage(input, outputPath) {
+  const metadata = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+  if (!metadata.format || !metadata.width || !metadata.height) {
+    const error = new Error('Не удалось определить формат или размеры изображения');
+    error.code = 'IMAGE_DECODER_ERROR';
+    throw error;
+  }
+
+  await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
+    .rotate()
+    .resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 88, progressive: true, mozjpeg: true })
+    .toFile(outputPath);
+  return metadata;
+}
+
 async function processImage(originalPath, equipmentName, photoCount = 0) {
   const dir = path.dirname(originalPath);
-  const ext = path.extname(originalPath);
-  
-  // Создаем базовое имя файла на основе названия оборудования
-  const baseName = `${createFileName(equipmentName).replace(/\.[^.]+$/, '')}_${randomUUID()}`;
-  
-  // Создаем имя файла с номером если это не первая фотография
-  let newName;
-  if (photoCount === 0) {
-    // Первая фотография - просто название оборудования
-    newName = `${baseName}${ext}`;
-  } else {
-    // Последующие фотографии - название с номером
-    const number = String(photoCount + 1).padStart(2, '0');
-    newName = `${baseName}_${number}${ext}`;
-  }
-  
-  let newPath = path.join(dir, newName);
-  
-  // Если файл с таким именем уже существует, добавляем номер
-  let counter = photoCount + 1;
-  while (fs.existsSync(newPath)) {
-    const number = String(counter + 1).padStart(2, '0');
-    newName = `${baseName}_${number}${ext}`;
-    newPath = path.join(dir, newName);
-    counter++;
-  }
-  
-  // Создаем миниатюру
-  let thumbnailName;
-  if (photoCount === 0) {
-    thumbnailName = `${baseName}.jpg`;
-  } else {
-    const number = String(photoCount + 1).padStart(2, '0');
-    thumbnailName = `${baseName}_${number}.jpg`;
-  }
-  
-  let thumbnailPath = path.join(dir, 'thumb_' + thumbnailName);
-  
-  // Если миниатюра с таким именем уже существует, добавляем номер
-  let thumbCounter = photoCount + 1;
-  while (fs.existsSync(thumbnailPath)) {
-    const number = String(thumbCounter + 1).padStart(2, '0');
-    thumbnailName = `${baseName}_${number}.jpg`;
-    thumbnailPath = path.join(dir, 'thumb_' + thumbnailName);
-    thumbCounter++;
-  }
-  
+  const baseName = `${createFileName(equipmentName)}_${randomUUID()}`;
+  const suffix = photoCount === 0 ? '' : `_${String(photoCount + 1).padStart(2, '0')}`;
+  const newName = `${baseName}${suffix}.jpg`;
+  const thumbnailName = `${baseName}${suffix}.jpg`;
+  const newPath = path.join(dir, newName);
+  const thumbnailPath = path.join(dir, `thumb_${thumbnailName}`);
+
   try {
-    // Сжимаем оригинал
-    await compressImage(originalPath, newPath);
-    
-    // Создаем миниатюру
-    await createThumbnail(originalPath, thumbnailPath, 300);
-    
-    // Удаляем оригинальный файл (он был временным)
-    if (originalPath !== newPath) {
-      fs.unlinkSync(originalPath);
-    }
-    
+    const input = await readImageBuffer(originalPath);
+    await compressImage(input, newPath);
+    await createThumbnail(input, thumbnailPath, 300);
+    await fs.promises.unlink(originalPath);
     return {
       originalPath: newPath,
-      thumbnailPath: thumbnailPath,
+      thumbnailPath,
       originalName: newName,
-      thumbnailName: 'thumb_' + thumbnailName
+      thumbnailName: `thumb_${thumbnailName}`
     };
   } catch (error) {
-    console.error('Ошибка обработки изображения:', error);
-    // В случае ошибки возвращаем оригинальный путь
-    return {
-      originalPath: originalPath,
-      thumbnailPath: null,
-      originalName: path.basename(originalPath),
-      thumbnailName: null
-    };
+    for (const outputPath of [originalPath, newPath, thumbnailPath]) {
+      if (fs.existsSync(outputPath)) await fs.promises.unlink(outputPath).catch(() => {});
+    }
+    if (!error.code) error.code = 'IMAGE_PROCESSING_ERROR';
+    throw error;
   }
 }
 
-module.exports = {
-  transliterate,
-  createFileName,
-  createThumbnail,
-  compressImage,
-  processImage
-};
+module.exports = { transliterate, createFileName, createThumbnail, compressImage, processImage };

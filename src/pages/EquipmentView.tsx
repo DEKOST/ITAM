@@ -51,17 +51,18 @@ export default function EquipmentView() {
   const [photos, setPhotos] = useState<any[]>([]);
 
   // Загрузка фотографий
-  const loadPhotos = async () => {
+  const loadPhotos = async (photos?: any[]) => {
+    if (photos) {
+      setPhotos(photos);
+      return;
+    }
     if (!id) return;
     try {
       const data = await api.getEquipmentPhotos(id);
       if (data) {
         setPhotos(data);
         
-        // Очищаем кэш миниатюр при изменении фотографий
-        localStorage.removeItem('primaryPhotos');
-        localStorage.removeItem('primaryPhotosTimestamp');
-        localStorage.removeItem('primaryPhotosVersion');
+        api.invalidatePrimaryPhotosCache();
       }
     } catch (error) {
       console.error('Ошибка загрузки фотографий:', error);

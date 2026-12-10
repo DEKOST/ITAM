@@ -10,6 +10,7 @@ const { getActiveCertificate } = require('./routes/certificates');
 const backupService = require('./services/backup');
 const { cleanupAllBrokenRelations } = require('./routes/relations');
 const relationsRouter = require('./routes/relations').router;
+const { MAX_UPLOAD_BYTES } = require('./utils/uploadLimits');
 
 const app = express();
 const HTTP_PORT = process.env.PORT || 3001;
@@ -20,7 +21,7 @@ app.set('trust proxy', process.env.TRUST_PROXY || 'loopback');
 
 // Middleware
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: MAX_UPLOAD_BYTES }));
 app.use(apiLimiter); // Глобальный rate limiter
 
 // Импорт данных из Excel
@@ -151,9 +152,16 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../dist/index.html'));
 });
 
+// Keep API failures JSON even when no route matched before the SPA fallback.
+app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found' }));
+
 // Обработка ошибок
 app.use((err, req, res, next) => {
   console.error(err.stack);
+  if (res.headersSent) return next(err);
+  if (err.type === 'entity.too.large' || err.status === 413) {
+    return res.status(413).json({ error: 'Размер запроса превышает допустимый лимит 12 MB' });
+  }
   res.status(500).json({ error: 'Внутренняя ошибка сервера' });
 });
 

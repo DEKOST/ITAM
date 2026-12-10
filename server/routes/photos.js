@@ -43,11 +43,13 @@ const storage = multer.diskStorage({
 
 // Фильтр для разрешённых типов файлов
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
-  if (allowedTypes.includes(file.mimetype)) {
+  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'];
+  const extension = path.extname(file.originalname).toLowerCase();
+  const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif'];
+  if (allowedTypes.includes(file.mimetype) || allowedExtensions.includes(extension)) {
     cb(null, true);
   } else {
-    cb(new Error('Недопустимый тип файла. Разрешены только: JPEG, PNG, GIF, WebP'), false);
+    cb(new Error('Недопустимый тип файла. Разрешены: JPEG, PNG, GIF, WebP, HEIC, HEIF'), false);
   }
 };
 
@@ -79,7 +81,7 @@ router.get('/photos/primary', (req, res) => {
     });
 
     // Добавляем заголовки кэширования
-      res.set('Cache-Control', 'private, max-age=3600'); // Кэшировать только в браузере авторизованного пользователя
+    res.set('Cache-Control', 'no-store');
     res.json(result);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -96,7 +98,7 @@ router.get('/equipment/:id/photos', (req, res) => {
     `).all(req.params.id);
 
     // Добавляем заголовки кэширования
-    res.set('Cache-Control', 'private, max-age=3600'); // Кэшировать только в браузере авторизованного пользователя
+    res.set('Cache-Control', 'no-store');
     res.json(photos.map(photo => ({ ...photo, file_path: `/api/photo/${photo.id}`, thumbnail_path: `/api/photo/${photo.id}?thumbnail=1` })));
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -153,6 +155,7 @@ function generateUniqueFilename(baseName, extension, directory) {
 
 // Загрузить фотографию
 router.post('/equipment/:id/photos', adminMiddleware, upload.single('photo'), async (req, res) => {
+  let processed;
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'Файл не был загружен' });
@@ -170,8 +173,8 @@ router.post('/equipment/:id/photos', adminMiddleware, upload.single('photo'), as
     const photoCount = db.prepare('SELECT COUNT(*) as count FROM equipment_photos WHERE equipment_id = ?').get(req.params.id);
     const isPrimary = photoCount.count === 0 ? 1 : 0; // Первая фотография становится основной
     
-    // Обрабатываем изображение (сжатие + создание миниатюры + транслитерация имени)
-    const processed = await processImage(req.file.path, equipment.name, photoCount.count);
+    // Обрабатываем изображение (проверка, сжатие, JPEG-нормализация и миниатюра)
+    processed = await processImage(req.file.path, equipment.name, photoCount.count);
 
     const photoId = uuidv4();
     const relativePath = `/uploads/equipment/${path.basename(processed.originalPath)}`;
@@ -191,7 +194,7 @@ router.post('/equipment/:id/photos', adminMiddleware, upload.single('photo'), as
       relativePath,
       relativeThumbnailPath,
       stats.size,
-      req.file.mimetype,
+      'image/jpeg',
       isPrimary,
       req.user.id
     );
@@ -199,11 +202,13 @@ router.post('/equipment/:id/photos', adminMiddleware, upload.single('photo'), as
     const photo = db.prepare('SELECT * FROM equipment_photos WHERE id = ?').get(photoId);
     res.status(201).json(photo);
   } catch (error) {
-    // Удаляем файл при ошибке
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
+    const pathsToRemove = [req.file?.path, processed?.originalPath, processed?.thumbnailPath];
+    for (const filePath of pathsToRemove) {
+      if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
     }
-    res.status(500).json({ error: error.message });
+    const imageError = ['IMAGE_PROCESSING_ERROR', 'IMAGE_DECODER_ERROR'].includes(error.code);
+    const status = imageError ? 400 : 500;
+    res.status(status).json({ error: imageError ? error.message : 'Внутренняя ошибка обработки изображения' });
   }
 });
 
@@ -272,9 +277,11 @@ router.delete('/equipment/:id/photos/:photoId', adminMiddleware, (req, res) => {
       if (nextPhoto) {
         db.prepare('UPDATE equipment_photos SET is_primary = 1 WHERE id = ?').run(nextPhoto.id);
       }
+      res.json({ success: true, primary_photo_id: nextPhoto?.id || null });
+    } else {
+      const primaryPhoto = db.prepare('SELECT id FROM equipment_photos WHERE equipment_id = ? AND is_primary = 1').get(req.params.id);
+      res.json({ success: true, primary_photo_id: primaryPhoto?.id || null });
     }
-
-    res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -287,6 +294,9 @@ router.use((error, req, res, next) => {
       return res.status(400).json({ error: 'Размер файла превышает 10 MB' });
     }
     return res.status(400).json({ error: error.message });
+  }
+  if (error.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: 'Размер файла превышает допустимый лимит 10 MB' });
   }
   if (error) {
     return res.status(400).json({ error: error.message });

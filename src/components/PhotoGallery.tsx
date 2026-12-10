@@ -18,7 +18,7 @@ interface Photo {
 interface PhotoGalleryProps {
   equipmentId: string;
   photos: Photo[];
-  onPhotosChange: () => void;
+  onPhotosChange: (photos: Photo[]) => void;
 }
 
 export default function PhotoGallery({ equipmentId, photos, onPhotosChange }: PhotoGalleryProps) {
@@ -71,20 +71,13 @@ export default function PhotoGallery({ equipmentId, photos, onPhotosChange }: Ph
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedPhoto, currentIndex]);
 
-  // Функция для очистки кэша миниатюр
-  const clearPhotosCache = () => {
-    localStorage.removeItem('primaryPhotos');
-    localStorage.removeItem('primaryPhotosTimestamp');
-    localStorage.removeItem('primaryPhotosVersion');
-  };
-
   const handleSetPrimary = async (photoId: string) => {
     try {
       await api.setPrimaryPhoto(equipmentId, photoId);
 
       // Очищаем кэш при изменении основной фотографии
-      clearPhotosCache();
-      onPhotosChange();
+      api.invalidatePrimaryPhotosCache();
+      onPhotosChange(photos.map(photo => ({ ...photo, is_primary: photo.id === photoId ? 1 : 0 })));
     } catch (err: any) {
       alert(err.message);
     }
@@ -95,11 +88,15 @@ export default function PhotoGallery({ equipmentId, photos, onPhotosChange }: Ph
 
     setDeleting(photoId);
     try {
-      await api.deleteEquipmentPhoto(equipmentId, photoId);
-
-      // Очищаем кэш при удалении фотографии
-      clearPhotosCache();
-      onPhotosChange();
+      const result = await api.deleteEquipmentPhoto(equipmentId, photoId);
+      const nextPhotos = photos
+        .filter(photo => photo.id !== photoId)
+        .map(photo => ({ ...photo, is_primary: photo.id === result.primary_photo_id ? 1 : 0 }));
+      api.invalidatePrimaryPhotosCache();
+      onPhotosChange(nextPhotos);
+      if (selectedPhoto?.id === photoId) setSelectedPhoto(null);
+      const selectedIndex = nextPhotos.findIndex(photo => photo.id === selectedPhoto?.id);
+      setCurrentIndex(selectedIndex >= 0 ? selectedIndex : 0);
     } catch (err: any) {
       alert(err.message);
     } finally {

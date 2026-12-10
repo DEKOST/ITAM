@@ -30,8 +30,18 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: 'Ошибка запроса' }));
-    throw new Error(error.error || 'Ошибка запроса');
+    const contentType = response.headers.get('content-type') || '';
+    let message = 'Ошибка запроса';
+    if (contentType.includes('application/json')) {
+      const error = await response.json().catch(() => null);
+      message = error?.error || message;
+    } else {
+      const text = await response.text().catch(() => '');
+      if (text && !/<\s*(?:!doctype|html)\b/i.test(text)) message = text.slice(0, 300);
+      else if (response.status >= 500) message = 'Сервер временно недоступен';
+      else message = `Ошибка запроса (${response.status})`;
+    }
+    throw new Error(message);
   }
   
   return response.json();
@@ -151,11 +161,17 @@ export const addMaintenance = (id: string, data: any) => fetchAPI(`/equipment/${
 export const getNextMaintenance = (id: string) => fetchAPI(`/equipment/${id}/next-maintenance`);
 
 // Photos
-export const getAllPrimaryPhotos = () => fetchAPI('/photos/primary').then((photos: Record<string, string>) => {
+export const getAllPrimaryPhotos = () => fetchAPI('/photos/primary', { cache: 'no-store' }).then((photos: Record<string, string>) => {
   const token = encodeURIComponent(localStorage.getItem('itam_token') || '');
   return Object.fromEntries(Object.entries(photos).map(([id, url]) => [id, `${url}&token=${token}`]));
 });
-export const getEquipmentPhotos = (equipmentId: string) => fetchAPI(`/equipment/${equipmentId}/photos`).then(photos => photos.map((photo: any) => ({
+export const invalidatePrimaryPhotosCache = () => {
+  localStorage.removeItem('primaryPhotos');
+  localStorage.removeItem('primaryPhotosTimestamp');
+  localStorage.removeItem('primaryPhotosVersion');
+  window.dispatchEvent(new Event('primary-photos-invalidated'));
+};
+export const getEquipmentPhotos = (equipmentId: string) => fetchAPI(`/equipment/${equipmentId}/photos`, { cache: 'no-store' }).then(photos => photos.map((photo: any) => ({
   ...photo,
   file_path: `${photo.file_path}${photo.file_path.includes('?') ? '&' : '?'}token=${encodeURIComponent(localStorage.getItem('itam_token') || '')}`,
   thumbnail_path: photo.thumbnail_path ? `${photo.thumbnail_path}&token=${encodeURIComponent(localStorage.getItem('itam_token') || '')}` : photo.thumbnail_path
@@ -167,7 +183,7 @@ export const uploadEquipmentPhoto = (equipmentId: string, formData: FormData) =>
     body: formData
   });
 };
-export const deleteEquipmentPhoto = (equipmentId: string, photoId: string) => fetchAPI(`/equipment/${equipmentId}/photos/${photoId}`, { method: 'DELETE' });
+export const deleteEquipmentPhoto = (equipmentId: string, photoId: string): Promise<{ success: boolean; primary_photo_id: string | null }> => fetchAPI(`/equipment/${equipmentId}/photos/${photoId}`, { method: 'DELETE' });
 export const setPrimaryPhoto = (equipmentId: string, photoId: string) => fetchAPI(`/equipment/${equipmentId}/photos/${photoId}/primary`, { method: 'PATCH' });
 
 // Relations

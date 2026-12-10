@@ -68,9 +68,12 @@ export default function Equipment() {
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    const handlePhotosInvalidated = () => loadPrimaryPhotos(true);
+    window.addEventListener('primary-photos-invalidated', handlePhotosInvalidated);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('primary-photos-invalidated', handlePhotosInvalidated);
     };
   }, [equipment]);
 

@@ -96,7 +96,7 @@ body {
 }
 
 .dark .text-gray-400 {
-  color: #6b7280 !important;
+  color: #9ca3af !important;
 }
 
 .dark .border-gray-200 {
@@ -122,6 +122,16 @@ body {
   background-color: #374151 !important;
   color: #f9fafb !important;
   border-color: #4b5563 !important;
+}
+
+.dark input:disabled,
+.dark select:disabled,
+.dark textarea:disabled {
+  background-color: #1f2937 !important;
+  color: #9ca3af !important;
+  border-color: #4b5563 !important;
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .dark input::placeholder,
@@ -187,23 +197,23 @@ body {
 
 /* Info boxes */
 .dark .bg-blue-50 {
-  background-color: #1e3a8a !important;
-  border-color: #3b82f6 !important;
+  background-color: #1e3a5f !important;
+  border-color: #2563eb !important;
 }
 
 .dark .bg-green-50 {
-  background-color: #064e3b !important;
-  border-color: #10b981 !important;
+  background-color: #14532d !important;
+  border-color: #16a34a !important;
 }
 
 .dark .bg-red-50 {
-  background-color: #7f1d1d !important;
-  border-color: #ef4444 !important;
+  background-color: #3b0d0d !important;
+  border-color: #7f1d1d !important;
 }
 
 .dark .bg-yellow-50 {
-  background-color: #78350f !important;
-  border-color: #f59e0b !important;
+  background-color: #3d2e04 !important;
+  border-color: #854d0e !important;
 }
 
 .dark .bg-purple-50 {
@@ -253,16 +263,6 @@ body {
 }
 
 /* Dashboard specific - Stat cards */
-.dark .bg-blue-50 {
-  background-color: #1e3a5f !important;
-  border-color: #2563eb !important;
-}
-
-.dark .bg-green-50 {
-  background-color: #14532d !important;
-  border-color: #16a34a !important;
-}
-
 .dark .bg-purple-50 {
   background-color: #3b0764 !important;
   border-color: #9333ea !important;
@@ -286,17 +286,6 @@ body {
 .dark .bg-orange-50 {
   background-color: #431407 !important;
   border-color: #ea580c !important;
-}
-
-/* Dashboard alerts - more subtle */
-.dark .bg-red-50 {
-  background-color: #3b0d0d !important;
-  border-color: #7f1d1d !important;
-}
-
-.dark .bg-yellow-50 {
-  background-color: #3d2e04 !important;
-  border-color: #854d0e !important;
 }
 
 /* Text colors for colored backgrounds */
@@ -412,4 +401,23 @@ body {
 
 .dark .bg-amber-500 {
   background-color: #f59e0b !important;
+}
+
+/* Dark status badge pairs */
+.dark .bg-green-100 { background-color: #065f46 !important; }
+.dark .bg-green-100.text-green-800 { color: #d1fae5 !important; }
+.dark .bg-blue-100 { background-color: #1e40af !important; }
+.dark .bg-blue-100.text-blue-800 { color: #dbeafe !important; }
+.dark .bg-red-100 { background-color: #991b1b !important; }
+.dark .bg-red-100.text-red-800 { color: #fee2e2 !important; }
+.dark .bg-yellow-100 { background-color: #92400e !important; }
+.dark .bg-yellow-100.text-yellow-800 { color: #fef3c7 !important; }
+.dark .bg-orange-100 { background-color: #7c2d12 !important; }
+.dark .bg-orange-100.text-orange-800 { color: #ffedd5 !important; }
+.dark .bg-gray-100.text-gray-800 { color: #f9fafb !important; }
+
+/* Consistent keyboard focus for links and controls */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
 }
